@@ -30,6 +30,11 @@ func start_preparation():
 	timer.start()
 	print("Preparation for Wave ", current_wave, " started!")
 
+func skip_preparation():
+	if is_preparation:
+		timer.stop()
+		start_wave()
+
 func _on_timer_timeout():
 	if is_preparation:
 		start_wave()
@@ -60,6 +65,10 @@ func spawn_next_enemy():
 		pass
 
 func spawn_enemy():
+	if not enemy_scene:
+		push_error("WaveManager: enemy_scene is null!")
+		return
+		
 	var new_enemy = enemy_scene.instantiate()
 	path_node.add_child(new_enemy)
 	

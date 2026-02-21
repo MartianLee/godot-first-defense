@@ -30,8 +30,8 @@ albedo_color = Color(0.2, 0.5, 0.2, 1)
 
 [sub_resource type="Curve3D" id="Curve3D_1"]
 _data = {
-"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -8, 0, -8, 0, 0, 0, 0, 0, 0, 8, 0, -8, 0, 0, 0, 0, 0, 0, 8, 0, 8, 0, 0, 0, 0, 0, 0, -8, 0, 8, 0, 0, 0, 0, 0, 0, -8, 0, -8),
-"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -8, 0, -8, 0, 0, 0, 0, 0, 0, 8, 0, -8, 0, 0, 0, 0, 0, 0, 8, 0, 8, 0, 0, 0, 0, 0, 0, -8, 0, 8, 0, 0, 0, 0, 0, 0, -8, 0, -7, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0)
 }
 
 [node name="Main" type="Node3D"]
@@ -125,6 +125,88 @@ theme_override_colors/font_color = Color(1, 0.9, 0, 1)
 theme_override_font_sizes/font_size = 32
 text = "Next Wave in: 10"
 horizontal_alignment = 1
+
+[node name="SkipPrepButton" type="Button" parent="HUD/Control"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -80.0
+offset_top = 150.0
+offset_right = 80.0
+offset_bottom = 190.0
+grow_horizontal = 2
+text = "START NOW"
+
+[node name="SynergyLabel" type="Label" parent="HUD/Control"]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 100.0
+offset_right = 400.0
+offset_bottom = 350.0
+theme_override_colors/font_color = Color(0, 1, 0.8, 1)
+theme_override_font_sizes/font_size = 18
+text = "Active Synergies:"
+
+[node name="UnitInfoPanel" type="Panel" parent="HUD/Control"]
+visible = false
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -250.0
+offset_top = -150.0
+offset_right = -20.0
+offset_bottom = 150.0
+grow_horizontal = 0
+grow_vertical = 2
+
+[node name="NameLabel" type="Label" parent="HUD/Control/UnitInfoPanel"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 40.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 24
+text = "Unit Name"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StatsLabel" type="Label" parent="HUD/Control/UnitInfoPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 15.0
+offset_top = 50.0
+offset_right = -15.0
+offset_bottom = -15.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 16
+text = "Class: X
+Element: Y
+HP: 100/100
+Damage: 10
+Speed: 1.0
+Range: 5.0"
+
+[node name="SellButton" type="Button" parent="HUD/Control/UnitInfoPanel"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -50.0
+offset_right = -20.0
+offset_bottom = -15.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.3, 0.3, 1)
+text = "SELL UNIT"
 
 [node name="RerollButton" type="Button" parent="HUD/Control"]
 layout_mode = 1
@@ -319,6 +401,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 8)
 [node name="Tree7" parent="Map/Decorations" instance=ExtResource("9_tree_scene")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 8)
 
+[connection signal="pressed" from="HUD/Control/SkipPrepButton" to="HUD" method="_on_skip_prep_pressed"]
+[connection signal="pressed" from="HUD/Control/UnitInfoPanel/SellButton" to="HUD" method="_on_sell_button_pressed"]
 [connection signal="pressed" from="HUD/Control/RerollButton" to="ShopManager" method="reroll" binds= [false]]
 [connection signal="pressed" from="HUD/Control/ShopUI/Slot1" to="ShopManager" method="buy_unit_from_slot" binds= [0]]
 [connection signal="pressed" from="HUD/Control/ShopUI/Slot2" to="ShopManager" method="buy_unit_from_slot" binds= [1]]

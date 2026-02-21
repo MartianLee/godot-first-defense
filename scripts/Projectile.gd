@@ -29,5 +29,7 @@ func impact():
 
 	if is_instance_valid(enemy_script_node) and enemy_script_node.has_method("take_damage"):
 		enemy_script_node.take_damage(damage)
+		if has_meta("apply_slow") and enemy_script_node.has_method("apply_slow"):
+			enemy_script_node.apply_slow(0.5, 2.0)
 	# Add impact particles here
 	queue_free()
