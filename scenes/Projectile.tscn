@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3 uid="uid://dav1e2w3x4y53"]
+
+[ext_resource type="Script" path="res://scripts/Projectile.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://djkanc38kt3yt" path="res://icon.svg" id="2_icon"]
+
+[node name="Projectile" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="Sprite3D" type="Sprite3D" parent="."]
+transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, 0, 0, 0)
+billboard = 1
+texture = ExtResource("2_icon")
+modulate = Color(1, 0.9, 0, 1)

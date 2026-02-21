@@ -1,0 +1,38 @@
+[gd_scene load_steps=6 format=3 uid="uid://c8v1e2w3x4y51"]
+
+[ext_resource type="Script" path="res://scripts/Unit.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://djkanc38kt3yt" path="res://icon.svg" id="2_icon"]
+[ext_resource type="PackedScene" uid="uid://dav1e2w3x4y53" path="res://scenes/Projectile.tscn" id="3_proj_scene"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
+radius = 0.5
+height = 1.0
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_1"]
+radius = 5.0
+
+[node name="Unit" type="CharacterBody3D" groups=["Unit"]]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_script")
+projectile_scene = ExtResource("3_proj_scene")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="Sprite3D" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+billboard = 1
+double_sided = false
+texture = ExtResource("2_icon")
+
+[node name="DetectionArea" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="DetectionArea"]
+shape = SubResource("SphereShape3D_1")
+
+[connection signal="body_entered" from="DetectionArea" to="." method="_on_detection_area_body_entered"]
