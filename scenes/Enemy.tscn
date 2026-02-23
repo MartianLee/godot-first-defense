@@ -1,7 +1,7 @@
 [gd_scene load_steps=7 format=3 uid="uid://bfh5s00uew4fb"]
 
 [ext_resource type="Script" path="res://scripts/Enemy.gd" id="1_script"]
-[ext_resource type="Texture2D" uid="uid://djkanc38kt3yt" path="res://icon.svg" id="2_icon"]
+[ext_resource type="PackedScene" uid="uid://cbryj75ch3usr" path="res://assets/models/enemy-1.glb" id="2_model"]
 [ext_resource type="PackedScene" uid="uid://b8348pu2fayyr" path="res://scenes/HitEffect.tscn" id="3_hit_scene"]
 [ext_resource type="PackedScene" uid="uid://c12v1e2w3x4y58" path="res://scenes/HealthBar.tscn" id="4_health_bar"]
 
@@ -15,7 +15,7 @@ viewport_path = NodePath("CharacterBody3D/HealthBarViewport")
 [node name="Enemy" type="PathFollow3D"]
 loop = false
 script = ExtResource("1_script")
-speed = 4.0
+speed = 3.8
 hit_effect_scene = ExtResource("3_hit_scene")
 
 [node name="CharacterBody3D" type="CharacterBody3D" parent="." groups=["Enemy"]]
@@ -26,17 +26,13 @@ collision_mask = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 shape = SubResource("CapsuleShape3D_1")
 
-[node name="Sprite3D" type="Sprite3D" parent="CharacterBody3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
-modulate = Color(0.1, 0.1, 0.1, 1)
-billboard = 1
-double_sided = false
-texture = ExtResource("2_icon")
+[node name="Model" parent="CharacterBody3D" instance=ExtResource("2_model")]
+transform = Transform3D(-1, 0, -8.74228e-08, 0, 1, 0, 8.74228e-08, 0, -1, 0, 0, 0)
 
 [node name="HealthBarViewport" parent="CharacterBody3D" instance=ExtResource("4_health_bar")]
 
 [node name="HealthBarSprite" type="Sprite3D" parent="CharacterBody3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 visible = false
 billboard = 1
 texture = SubResource("ViewportTexture_1")

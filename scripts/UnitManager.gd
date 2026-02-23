@@ -44,10 +44,10 @@ func perform_combination(units: Array):
 func update_synergies():
 	var all_units = get_tree().get_nodes_in_group("Unit")
 	var element_data = {
-		Unit.ElementType.FIRE: { "count": 0, "units": [] },
-		Unit.ElementType.ICE: { "count": 0, "units": [] },
+		Unit.ElementType.FIRE:     { "count": 0, "units": [] },
+		Unit.ElementType.ICE:      { "count": 0, "units": [] },
 		Unit.ElementType.ELECTRIC: { "count": 0, "units": [] },
-		Unit.ElementType.EARTH: { "count": 0, "units": [] }
+		Unit.ElementType.EARTH:    { "count": 0, "units": [] }
 	}
 	
 	for unit in all_units:

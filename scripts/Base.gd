@@ -4,20 +4,21 @@ extends Node3D
 var current_health: float
 
 func _ready():
+	max_health += SkillTree.get_base_hp_bonus()
 	current_health = max_health
 	GameEvents.base_damaged.connect(_on_base_damaged)
-	# Initial UI update
+	GameEvents.base_healed.connect(_on_base_healed)
 	GameEvents.base_health_changed.emit(current_health, max_health)
 
 func _on_base_damaged(amount: int):
 	current_health -= amount
-	print("Base Health: ", current_health)
 	GameEvents.base_health_changed.emit(current_health, max_health)
-	
 	if current_health <= 0:
 		die()
 
+func _on_base_healed(amount: int):
+	current_health = min(current_health + amount, max_health)
+	GameEvents.base_health_changed.emit(current_health, max_health)
+
 func die():
-	print("GAME OVER!")
 	GameEvents.game_over.emit()
-	# For now, just print. We can add UI later.

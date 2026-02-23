@@ -10,8 +10,13 @@ signal gold_changed(current_gold: int)
 
 signal wave_started(wave_number: int)
 signal wave_finished(wave_number: int)
-signal preparation_started(duration: float)
+signal preparation_started(wave: int, duration: float)
 signal shop_refreshed(items: Array)
 
 signal synergy_updated(active_synergies: Dictionary) # { ElementType: count }
- # Array of unit data
+
+# --- Meta Progression ---
+signal enemy_defeated                                                    # 적 1기 처치 (통계 집계용)
+signal run_ended(waves_survived: int, enemies_killed: int, essence_earned: int)
+signal essence_changed(current: int)
+signal base_healed(amount: int)                                          # 오두막 재생 스킬 효과

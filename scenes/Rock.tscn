@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://c2ryj75ch3usq"]
+[gd_scene format=3 uid="uid://b11v1e2w3x4y57"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Rock"]
 albedo_color = Color(0.4, 0.4, 0.4, 1)
