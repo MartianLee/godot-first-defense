@@ -10,6 +10,9 @@ class_name Enemy
 @export var gold_reward: int = 5
 @export var hit_effect_scene: PackedScene
 
+@export_group("Model")
+@export var model_y_offset: float = 0.5  # 원점이 모델 중앙일 때 위로 올리는 값
+
 # --- Internal Variables ---
 var current_health: float
 var slow_timer: float = 0.0
@@ -36,11 +39,15 @@ func _ready():
 	base_speed = speed
 	add_to_group("Enemy")
 	health_bar_sprite.hide()
-	
+
 	# Find animation player and meshes in the model
+	if not is_instance_valid(model):
+		return
+	model.position.y = model_y_offset
 	anim_player = model.find_child("AnimationPlayer", true, false)
 	_find_meshes(model)
-	
+	_fix_material_transparency()
+
 	# Play run/walk animation if available
 	if anim_player:
 		var anim_name = ""
@@ -50,7 +57,7 @@ func _ready():
 			anim_name = "walk"
 		elif anim_player.get_animation_list().size() > 0:
 			anim_name = anim_player.get_animation_list()[0]
-			
+
 		if anim_name != "":
 			var anim = anim_player.get_animation(anim_name)
 			anim.loop_mode = Animation.LOOP_LINEAR # Force looping
@@ -61,6 +68,24 @@ func _find_meshes(node: Node):
 		meshes.append(node)
 	for child in node.get_children():
 		_find_meshes(child)
+
+func _fix_material_transparency():
+	for mesh in meshes:
+		if not mesh.mesh:
+			continue
+		for i in range(mesh.mesh.get_surface_count()):
+			var mat: Material = mesh.get_surface_override_material(i)
+			if not mat:
+				mat = mesh.mesh.surface_get_material(i)
+			if not mat:
+				continue
+			mat = mat.duplicate()
+			mesh.set_surface_override_material(i, mat)
+			if mat is StandardMaterial3D:
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				var c: Color = mat.albedo_color
+				c.a = 1.0
+				mat.albedo_color = c
 
 func apply_slow(factor: float, duration: float):
 	slow_timer = duration

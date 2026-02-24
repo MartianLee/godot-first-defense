@@ -1,5 +1,17 @@
 extends Node
 
+func _ready() -> void:
+	_setup_emoji_font()
+
+func _setup_emoji_font() -> void:
+	var font_path := "res://assets/fonts/NotoEmoji-Regular.ttf"
+	if not FileAccess.file_exists(font_path):
+		push_warning("NotoEmoji-Regular.ttf not found at " + font_path)
+		return
+	var emoji := FontFile.new()
+	if emoji.load_dynamic_font(font_path) == OK:
+		ThemeDB.fallback_font.fallbacks = [emoji]
+
 signal base_damaged(amount: int)
 signal base_health_changed(current: float, max_health: float)
 signal game_over

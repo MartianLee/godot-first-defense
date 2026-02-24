@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c7cs0vdxk8fbu"
-path="res://.godot/imported/enemy-1.glb-8e47618f32a4e1bceb7f195121c2d809.scn"
+uid="uid://bupdi7qfwu751"
+path="res://.godot/imported/unit-gunner1.glb-9699c9eda79b4f4808810a33dae55646.scn"
 
 [deps]
 
-source_file="res://assets/models/enemy-1.glb"
-dest_files=["res://.godot/imported/enemy-1.glb-8e47618f32a4e1bceb7f195121c2d809.scn"]
+source_file="res://assets/models/unit-gunner1.glb"
+dest_files=["res://.godot/imported/unit-gunner1.glb-9699c9eda79b4f4808810a33dae55646.scn"]
 
 [params]
 

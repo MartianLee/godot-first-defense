@@ -26,7 +26,7 @@ func _input(event):
 			else:
 				if is_dragging:
 					drop_unit()
-	
+
 	if event is InputEventMouseMotion and is_dragging:
 		drag_unit(event.position)
 
@@ -69,18 +69,17 @@ func attempt_select_or_drag(mouse_pos: Vector2):
 	if result:
 		var collider = result.collider
 		if collider is Unit:
-			# Double click or hold logic could differentiate drag vs select
-			# For now: Select it (show outline)
 			select_unit(collider)
-			
-			# Also start dragging
 			selected_unit = collider
 			selected_unit.is_dragging = true
 			is_dragging = true
 			selected_unit.global_position.y += 0.5
 	else:
-		# Clicked ground or empty space: Deselect
-		deselect_unit()
+		# 3D 지면을 클릭했을 때만 선택 해제 (UI 버튼 클릭 시에는 해제 안 함)
+		var ground_query := PhysicsRayQueryParameters3D.create(from, to)
+		ground_query.collision_mask = 1 # Ground layer
+		if space_state.intersect_ray(ground_query):
+			deselect_unit()
 
 func select_unit(unit: Unit):
 	if selected_unit_locked and is_instance_valid(selected_unit_locked):

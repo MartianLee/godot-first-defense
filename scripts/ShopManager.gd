@@ -71,14 +71,19 @@ func buy_unit_from_slot(slot_index: int):
 		new_unit.class_type = item.type as Unit.ClassType
 		new_unit.element_type = item.element as Unit.ElementType
 		get_tree().root.add_child(new_unit)
-		placement_manager.selected_unit = new_unit
-		placement_manager.is_dragging = true
-		new_unit.is_dragging = true
 		item.is_sold = true
 		GameEvents.shop_refreshed.emit(shop_slots)
 		GameEvents.gold_spent.emit(item.cost)
+		# 버튼 UP 이벤트가 처리된 뒤 드래그 시작 (즉시 drop_unit 방지)
+		call_deferred("_start_unit_drag", new_unit)
 	else:
 		print("Not enough gold!")
+
+func _start_unit_drag(unit: Unit) -> void:
+	if is_instance_valid(unit) and placement_manager:
+		placement_manager.selected_unit = unit
+		placement_manager.is_dragging = true
+		unit.is_dragging = true
 
 func _spawn_free_starter_unit():
 	if not unit_scene:

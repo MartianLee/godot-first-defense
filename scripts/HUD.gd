@@ -3,9 +3,7 @@ extends CanvasLayer
 @onready var health_label: Label = $Control/HealthLabel
 @onready var gold_label: Label = $Control/GoldLabel
 @onready var wave_label: Label = $Control/WaveLabel
-@onready var countdown_label: Label = $Control/CountdownLabel
 @onready var synergy_label: RichTextLabel = $Control/SynergyLabel
-@onready var skip_button: Button = $Control/SkipPrepButton
 
 @onready var unit_info_panel: Panel = $Control/UnitInfoPanel
 @onready var unit_name_label: Label = $Control/UnitInfoPanel/NameLabel
@@ -16,7 +14,7 @@ extends CanvasLayer
 @onready var game_over_panel: Panel = $Control/GameOverPanel
 @onready var final_wave_label: Label = $Control/GameOverPanel/FinalWaveLabel
 
-@onready var shop_slots_container: HBoxContainer = $Control/ShopUI
+@onready var shop_slots_container: VBoxContainer = $Control/ShopUI
 @onready var reroll_button: Button = $Control/ShopUI/RerollButton
 @onready var control: Control = $Control
 
@@ -47,8 +45,6 @@ func _ready():
 	GameEvents.run_ended.connect(_on_run_ended)
 
 	game_over_panel.hide()
-	countdown_label.hide()
-	skip_button.hide()
 	unit_info_panel.hide()
 	synergy_label.text = "[color=#555555][ 시너지 ]\n🔥 화염 0/2\n❄ 빙결 0/2\n⚡ 전기 0/2\n🌿 대지 0/2[/color]"
 
@@ -91,12 +87,8 @@ func _process(delta):
 	if prep_timer > 0:
 		prep_timer -= delta
 		var secs := int(ceil(prep_timer))
-		countdown_label.text = "Next Wave in: %d" % secs
 		if intro_panel and intro_panel.visible:
 			intro_countdown_label.text = "침략까지  %d 초" % secs
-		if prep_timer <= 0:
-			countdown_label.hide()
-			skip_button.hide()
 
 	if unit_info_panel.visible and is_instance_valid(current_info_unit):
 		_update_unit_info_display(current_info_unit)
@@ -198,8 +190,6 @@ func _update_gold(current_gold: int):
 
 func _on_wave_started(wave: int):
 	wave_label.text = "Wave: %d" % wave
-	countdown_label.hide()
-	skip_button.hide()
 	prep_timer = 0
 	# 인트로 패널 페이드아웃
 	if intro_panel and intro_panel.visible:
@@ -211,8 +201,6 @@ func _on_wave_started(wave: int):
 
 func _on_prep_started(wave: int, duration: float):
 	prep_timer = duration
-	countdown_label.show()
-	skip_button.show()
 	# 준비 안내 패널 표시
 	if intro_panel:
 		intro_instruction_label.visible = (wave == 1)
@@ -237,11 +225,6 @@ func _on_run_ended(waves: int, kills: int, essence: int):
 func _on_return_lobby_pressed():
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/Lobby.tscn")
-
-func _on_skip_prep_pressed():
-	var wave_manager = get_tree().root.find_child("WaveManager", true, false)
-	if wave_manager:
-		wave_manager.skip_preparation()
 
 # ── 준비 단계 안내 패널 (A) ────────────────────────────────────────────────────
 func _build_intro_panel() -> void:

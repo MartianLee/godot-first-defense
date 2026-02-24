@@ -37,21 +37,107 @@ var speed_multiplier: float = 1.0
 var has_ice_slow: bool = false
 var had_earth_synergy: bool = false
 
+# --- 클래스별 3D 모델 경로 (모델 준비된 클래스만 등록) ---
+const CLASS_MODELS: Dictionary = {
+	ClassType.GUNNER: "res://assets/models/unit-gunner1.glb",
+	# ClassType.WARRIOR: "res://assets/models/unit-warrior1.glb",
+	# ClassType.ARCHER:  "res://assets/models/unit-archer1.glb",
+	# ClassType.MAGE:    "res://assets/models/unit-mage1.glb",
+}
+
+@export_group("Model")
+@export var model_y_offset: float = 0.5  # 원점이 모델 중앙일 때 위로 올리는 값
+@export var outline_scale: float = 1.06  # 아웃라인 두께 (1.0 기준)
+@export var outline_color: Color = Color(1.0, 0.88, 0.0)  # 노란색
+
 # --- Nodes ---
 @onready var sprite: Sprite3D = $Sprite3D
 @onready var selection_sprite: Sprite3D = $SelectionSprite
 @onready var detection_area: Area3D = $DetectionArea
+
+var _model_node: Node = null
+var _outline_nodes: Array[MeshInstance3D] = []
 
 func _ready():
 	current_health = max_health
 	setup_unit()
 	apply_skill_tree_buffs()
 	add_to_group("Unit")
+	_load_3d_model()
 
 	GameEvents.synergy_updated.connect(_on_synergy_updated)
 
+func _load_3d_model() -> void:
+	if not CLASS_MODELS.has(class_type):
+		return
+	var path: String = CLASS_MODELS[class_type]
+	if not ResourceLoader.exists(path):
+		return
+	var model_instance := (load(path) as PackedScene).instantiate()
+	_model_node = model_instance
+	add_child(model_instance)
+	model_instance.position.y = model_y_offset
+	sprite.hide()
+	_fix_model_transparency(model_instance)
+
+func _fix_model_transparency(root: Node) -> void:
+	var found: Array[MeshInstance3D] = []
+	_collect_meshes(root, found)
+	for mesh in found:
+		if not mesh.mesh:
+			continue
+		for i in range(mesh.mesh.get_surface_count()):
+			var mat: Material = mesh.get_surface_override_material(i)
+			if not mat:
+				mat = mesh.mesh.surface_get_material(i)
+			if not mat:
+				continue
+			mat = mat.duplicate()
+			mesh.set_surface_override_material(i, mat)
+			if mat is StandardMaterial3D:
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				var c: Color = mat.albedo_color
+				c.a = 1.0
+				mat.albedo_color = c
+
+func _collect_meshes(node: Node, result: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		result.append(node)
+	for child in node.get_children():
+		_collect_meshes(child, result)
+
 func set_selected(is_selected: bool):
-	selection_sprite.visible = is_selected
+	if _model_node:
+		_set_outline(is_selected)
+	else:
+		selection_sprite.visible = is_selected
+
+func _set_outline(show: bool) -> void:
+	# 기존 아웃라인 제거
+	for node in _outline_nodes:
+		if is_instance_valid(node):
+			node.queue_free()
+	_outline_nodes.clear()
+
+	if not show or not _model_node:
+		return
+
+	# 아웃라인용 재질 (앞면 컬링 → 뒷면만 노란색으로 렌더)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = outline_color
+	mat.cull_mode = BaseMaterial3D.CULL_FRONT
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+
+	var found: Array[MeshInstance3D] = []
+	_collect_meshes(_model_node, found)
+	for mesh in found:
+		var outline := MeshInstance3D.new()
+		outline.mesh = mesh.mesh
+		outline.scale = Vector3.ONE * outline_scale
+		outline.material_override = mat
+		mesh.add_child(outline)
+		_outline_nodes.append(outline)
 
 func sell():
 	var base_costs = [15, 20, 30, 25]
@@ -141,10 +227,21 @@ func _physics_process(delta):
 	if target == null or not is_instance_valid(target):
 		find_target()
 	elif global_position.distance_to(target.global_position) <= attack_range:
+		_face_target(delta)
 		if attack_timer <= 0:
 			perform_attack()
 	else:
 		target = null
+
+func _face_target(delta: float) -> void:
+	var dir := target.global_position - global_position
+	dir.y = 0.0
+	if dir.length_squared() < 0.001:
+		return
+	# atan2(dir.x, dir.z) → +Z축이 타겟을 향하는 각도
+	# 모델 전면이 -Z라면 아래 angle에 PI를 더할 것
+	var target_angle := atan2(dir.x, dir.z)
+	rotation.y = lerp_angle(rotation.y, target_angle, delta * 10.0)
 
 func find_target():
 	var overlapping_bodies = detection_area.get_overlapping_bodies()

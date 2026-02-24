@@ -4,7 +4,7 @@
 - **장르**: 2.5D 로그라이크 타워 디펜스 (모바일)
 - **핵심 컨셉**: 전략적 유닛 조합(오토배틀러 요소)과 **역동적인 실시간 배치**를 통한 거점 방어
 - **세계관**: 숲속 깊은 곳, 지식이나 보물이 담긴 '오두막'을 지키기 위해 일어난 귀여운 동물 전사들의 이야기
-- **그래픽 스타일**: 캐주얼 카툰 렌더링. 3D 숲 배경 + 2D 빌보드 캐릭터(애니메이션 스프라이트)
+- **그래픽 스타일**: "덜 만들어진 듯한(Underdone)" 캐주얼 3D. 단순하고 둥글납작한 로우폴리 메시 위주로, 지나치게 다듬어진 느낌 없이 약간 엉성하고 귀여운 질감을 목표로 함. 3D 숲 배경 + 단순 3D 캐릭터 메시.
 
 ## 2. 핵심 게임플레이 루프
 
@@ -30,8 +30,8 @@
 ## 3. 상세 게임 메카닉
 
 ### 3.1. 세계관 및 캐릭터
-- **아군 (Player Units)**: 귀여운 동물 전사들 (곰 전사, 토끼 궁수, 고양이 마법사 등)
-- **적군 (Enemies)**: 어두운 색의 인간 형체. 초기에는 허름한 군인 형태의 그림자 군단
+- **아군 (Player Units)**: 사람 형태보다는 **식물 기반의 수호자**들. 통통하고 단순한 식물 실루엣을 가지며, 팔다리가 짧고 몸통이 크고 둥근 로우폴리 형태. 예) 전사 = 굵은 줄기에 잎사귀 갑옷을 두른 덩굴 골렘, 궁수 = 긴 가지 팔로 활을 쏘는 나무 요정, 마법사 = 버섯 모자를 쓴 이끼 구체, 총잡이 = 씨앗 포드를 발사하는 선인장 인형. 전체적으로 조금 엉성하고 귀여운 인상.
+- **적군 (Enemies)**: **버섯 군단**. 기본 적은 둥글고 통통한 버섯 갓(캡) 아래에 짧은 다리 두 개가 달린 형태. 눈은 단순한 점 두 개. 상위 적은 갓이 더 크거나 뿔이 달리거나 색이 달라지는 식으로 변형. 전체적으로 귀엽지만 약간 섬뜩한 느낌을 목표로 함.
 - **거점 (Base)**: 숲속의 작은 오두막. (현재는 체력만 존재하나 추후 방어 기믹 추가 가능)
 
 ### 3.2. 유닛 시스템
@@ -131,8 +131,19 @@
 - 동물 전사들의 외형을 꾸밀 수 있는 스킨 (향후 별도 재화로 구매 예정).
 
 ## 5. 기술 및 비주얼 요구사항
-- **기술적 구현**: 3D 공간 내 2D 빌보드 스프라이트. 
-- **카메라**: 숲의 입체감을 살린 고정 쿼터뷰
+
+### 5.1. 비주얼 디자인 방향
+- **"덜 만들어진 듯한" 3D (Underdone 3D)**: 고해상도 PBR 텍스처나 복잡한 리깅 없이, **단순한 색면(Flat/Cel Shading)** 위주의 로우폴리 메시로 캐릭터와 오브젝트를 표현. 완성도보다 귀여움과 개성을 우선.
+- **캐릭터 실루엣 원칙**:
+    - 몸통은 크고 둥글게, 팔다리는 짧고 가늘게 — 전형적인 "chibi" 비율이 아니라 더 단순하고 직관적인 덩어리 형태.
+    - 아군 유닛은 식물/자연 소재(나무, 버섯, 덩굴, 이끼, 씨앗)에서 외형 모티프를 가져옴.
+    - 적군(버섯 군단)은 갓 + 다리 두 개의 기본 실루엣을 공유하며, 등급/종류마다 갓의 색·크기·뿔 유무로 차별화.
+- **텍스처**: 단색 또는 아주 단순한 2색 그라데이션. 음영은 Godot의 `StandardMaterial3D` + Cel Shading 또는 밝기를 낮춘 Unshaded 플랫 컬러 사용 가능.
+- **애니메이션**: 복잡한 스켈레탈 애니메이션 대신, 메시 전체를 단순히 위아래로 바운스하거나 y축 회전 같은 단순한 트윈(Tween) 기반 움직임으로도 충분.
+
+### 5.2. 기술 구현
+- **기술적 구현**: 단순 3D 메시(로우폴리) 직접 사용. Godot CSGBox/CSGSphere는 프로토타이핑에만 사용하고, 릴리즈 전 Blender로 제작한 간단한 .glb 에셋으로 교체.
+- **카메라**: 숲의 입체감을 살린 고정 쿼터뷰 (직교 투영)
 - **UI/UX**: 실시간 전투 상황에서의 빠른 드래그 앤 드롭 및 상점 이용을 위한 직관적 인터페이스
 
 ## 6. 향후 확장 계획
@@ -184,3 +195,139 @@
     - [ ] 불필요한 권한(위치, 카메라 등) 모두 제거. `AndroidManifest.xml` 및 `Info.plist` 검수.
 - **계정 및 데이터**:
     - [ ] (추후 적용 시) "계정 삭제" 버튼 필수 (Apple App Store 필수 정책).
+
+---
+
+## 부록. 3D 에셋 생성 프롬프트 메모
+
+> Nano Banana로 이미지 생성 후 Meshy.ai (Meshy-4, Art Style: Cartoon, Topology: Quad, Poly: Low) 로 3D 변환.
+> 모든 이미지는 **흰색 배경, 정면 3/4뷰, 전신 노출** 조건을 공유.
+
+### 공통 Meshy 설정
+| 항목 | 값 |
+|---|---|
+| Model | Meshy-4 |
+| Art Style | Cartoon |
+| Topology | Quad |
+| Target Poly Count | Low |
+
+---
+
+### [적군] 버섯 졸병 (기본 Enemy)
+
+```
+A cute enemy character for a tower defense mobile game.
+Round chubby mushroom cap body, flat top, slightly lopsided.
+Two short stubby legs underneath, no arms.
+Two small dot eyes on the front of the cap.
+Low-poly flat cel-shaded style, slightly rough and unpolished 3D look.
+Muted dark purple and gray color scheme with pale yellow spots on the cap.
+Simple, clean design with bold outlines.
+Full body visible, centered on a pure white background.
+Front-facing 3/4 view, neutral idle pose.
+No background elements, no shadows, no text.
+Game asset concept art style.
+```
+
+**등급별 색상 변형**
+- 2티어: `dark red cap with black spots, two small horns on top`
+- 3티어: `glowing orange cap, three curved spikes, larger body`
+
+---
+
+### [아군] 덩굴 골렘 (전사 / Warrior)
+
+```
+A cute plant guardian character for a tower defense mobile game.
+Large round chunky body made of thick twisted vines and bark.
+Short stubby legs, wide and stable stance.
+Two big round fists made of gnarled vine knots, raised in a guard pose.
+Broad leafy shoulder pads made of large dark green leaves.
+Two small glowing dot eyes peeking through the vines.
+Low-poly flat cel-shaded style, slightly rough unpolished 3D look.
+Deep earthy brown vines with dark green leaves, mossy texture suggestion only, no fine detail.
+Bold outlines, simple clean silhouette.
+Full body visible, centered on a pure white background.
+Front-facing 3/4 view, defensive guard pose.
+No background, no shadows, no text.
+Game asset concept art style.
+```
+
+**성급별 변형**
+- ⭐ 1성: 기본 프롬프트
+- ⭐⭐ 2성: `larger body, extra vine tendrils wrapping the arms, small flower on chest`
+- ⭐⭐⭐ 3성: `massive body, glowing green eyes, ancient runes carved into bark, large blooming flower on shoulder`
+
+---
+
+### [아군] 선인장 인형 (총잡이 / Gunner)
+
+```
+A cute plant guardian character for a tower defense mobile game.
+Chubby round barrel cactus body, short and squat.
+Two short stubby cactus arms sticking out to the sides, small spines on the body.
+Holding a large seed pod cannon in one arm, slightly raised and aimed forward.
+Two small round dot eyes on the front, simple stitched smile.
+Low-poly flat cel-shaded style, slightly rough unpolished 3D look.
+Bright lime green body with darker green spines, warm sandy yellow seed pod.
+Bold outlines, simple clean design, no fine texture details.
+Full body visible, centered on a pure white background.
+Front-facing 3/4 view, idle ready pose.
+No background, no shadows, no text.
+Game asset concept art style.
+```
+
+**성급별 변형**
+- ⭐ 1성: 기본 프롬프트
+- ⭐⭐ 2성: `larger body, two seed pod cannons, small flower blooming on top of the head`
+- ⭐⭐⭐ 3성: `very large body, golden seed pod cannon, multiple flowers on head, glowing green eyes, extra cactus arms`
+
+---
+
+### [아군] 이끼 버섯 (마법사 / Mage)
+
+```
+A cute plant guardian character for a tower defense mobile game.
+Round soft body made of dense moss, like a fluffy green sphere.
+Short stubby legs barely visible under the mossy body.
+Wearing a large wide mushroom cap as a hat, slightly tilted.
+Holding a glowing crystal staff made of a twisted twig, tip glowing soft purple.
+Two large round sleepy dot eyes on the front.
+Low-poly flat cel-shaded style, slightly rough unpolished 3D look.
+Deep moss green body, muted violet mushroom cap with pale spots, soft purple glow on staff.
+Bold outlines, simple clean silhouette, no fine texture details.
+Full body visible, centered on a pure white background.
+Front-facing 3/4 view, calm casting pose.
+No background, no shadows, no text.
+Game asset concept art style.
+```
+
+**성급별 변형**
+- ⭐ 1성: 기본 프롬프트
+- ⭐⭐ 2성: `larger mushroom hat, two glowing orbs orbiting the body, brighter purple glow`
+- ⭐⭐⭐ 3성: `enormous mushroom hat, three glowing orbs, ancient glowing runes on the cap, eyes fully glowing purple`
+
+---
+
+### [아군] 나무 요정 (궁수 / Archer)
+
+```
+A cute plant guardian character for a tower defense mobile game.
+Slim but still rounded small body made of pale smooth wood, like a young sapling.
+Slightly longer arms than other units, holding a bow made of a curved green branch.
+Small fresh green leaf wings on the back, decorative not functional.
+Small acorn cap on the head as a helmet.
+Two bright alert dot eyes, small leafy eyebrows.
+Low-poly flat cel-shaded style, slightly rough unpolished 3D look.
+Light warm wood beige body, bright fresh green leaves and bow, small brown acorn cap.
+Bold outlines, simple clean silhouette, no fine texture details.
+Full body visible, centered on a pure white background.
+Front-facing 3/4 view, aiming pose with bow slightly drawn.
+No background, no shadows, no text.
+Game asset concept art style.
+```
+
+**성급별 변형**
+- ⭐ 1성: 기본 프롬프트
+- ⭐⭐ 2성: `larger body, two sets of leaf wings, quiver full of glowing seed arrows on back`
+- ⭐⭐⭐ 3성: `golden bark body, large blooming flower bow, glowing green eyes, full leaf armor`

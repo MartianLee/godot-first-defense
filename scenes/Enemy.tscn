@@ -1,7 +1,7 @@
 [gd_scene load_steps=7 format=3 uid="uid://bfh5s00uew4fb"]
 
 [ext_resource type="Script" path="res://scripts/Enemy.gd" id="1_script"]
-[ext_resource type="PackedScene" uid="uid://cbryj75ch3usr" path="res://assets/models/enemy-1.glb" id="2_model"]
+[ext_resource type="PackedScene" uid="uid://b0ugd1qwa0n5k" path="res://assets/models/enemy1.glb" id="2_model"]
 [ext_resource type="PackedScene" uid="uid://b8348pu2fayyr" path="res://scenes/HitEffect.tscn" id="3_hit_scene"]
 [ext_resource type="PackedScene" uid="uid://c12v1e2w3x4y58" path="res://scenes/HealthBar.tscn" id="4_health_bar"]
 
