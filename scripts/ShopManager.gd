@@ -4,10 +4,89 @@ extends Node
 @export var placement_manager_path: NodePath
 @onready var placement_manager = get_node(placement_manager_path)
 
-@export var reroll_cost: int = 5
-var current_gold: int = 50
+@export var reroll_cost: int = 2
+var current_gold: int = 25
 
 var shop_slots: Array = []
+
+# ── 기지 레벨 시스템 ─────────────────────────────────────────────────────────────
+var base_level: int = 1
+
+# 레벨업 비용: Lv1→2, Lv2→3, Lv3→4, Lv4→5
+const LEVEL_UP_COSTS: Array = [12, 20, 32, 50]
+
+# 레벨별 등장 가능 유닛 풀 (Unit.UnitType int 값 사용)
+# Lv1: T1 6종 / Lv2: +T2 일부 / Lv3: +T2 전체 / Lv4: +T3-A / Lv5: 전체
+const UNIT_POOL_BY_LEVEL: Dictionary = {
+	1: [
+		Unit.UnitType.VINE_GOLEM,
+		Unit.UnitType.MOLE_SOLDIER,
+		Unit.UnitType.ROCK_MONKEY,
+		Unit.UnitType.POISON_FROG,
+		Unit.UnitType.LIGHTNING_SQUIRREL,
+		Unit.UnitType.THORN_HEDGEHOG,
+	],
+	2: [
+		Unit.UnitType.VINE_GOLEM,
+		Unit.UnitType.MOLE_SOLDIER,
+		Unit.UnitType.ROCK_MONKEY,
+		Unit.UnitType.POISON_FROG,
+		Unit.UnitType.LIGHTNING_SQUIRREL,
+		Unit.UnitType.THORN_HEDGEHOG,
+		Unit.UnitType.TORTOISE_KNIGHT,
+		Unit.UnitType.SEED_FAIRY,
+		Unit.UnitType.SHIELD_SPIDER,
+	],
+	3: [
+		Unit.UnitType.VINE_GOLEM,
+		Unit.UnitType.MOLE_SOLDIER,
+		Unit.UnitType.ROCK_MONKEY,
+		Unit.UnitType.POISON_FROG,
+		Unit.UnitType.LIGHTNING_SQUIRREL,
+		Unit.UnitType.THORN_HEDGEHOG,
+		Unit.UnitType.TORTOISE_KNIGHT,
+		Unit.UnitType.SEED_FAIRY,
+		Unit.UnitType.SHIELD_SPIDER,
+		Unit.UnitType.FLAME_WOODPECKER,
+		Unit.UnitType.SONGBIRD,
+		Unit.UnitType.DRUM_BEAVER,
+		Unit.UnitType.THUNDER_MOTH,
+	],
+	4: [
+		Unit.UnitType.VINE_GOLEM,
+		Unit.UnitType.MOLE_SOLDIER,
+		Unit.UnitType.ROCK_MONKEY,
+		Unit.UnitType.POISON_FROG,
+		Unit.UnitType.LIGHTNING_SQUIRREL,
+		Unit.UnitType.THORN_HEDGEHOG,
+		Unit.UnitType.TORTOISE_KNIGHT,
+		Unit.UnitType.SEED_FAIRY,
+		Unit.UnitType.SHIELD_SPIDER,
+		Unit.UnitType.FLAME_WOODPECKER,
+		Unit.UnitType.SONGBIRD,
+		Unit.UnitType.DRUM_BEAVER,
+		Unit.UnitType.THUNDER_MOTH,
+		Unit.UnitType.SPORE_MOSS,
+	],
+	5: [
+		Unit.UnitType.VINE_GOLEM,
+		Unit.UnitType.MOLE_SOLDIER,
+		Unit.UnitType.ROCK_MONKEY,
+		Unit.UnitType.POISON_FROG,
+		Unit.UnitType.LIGHTNING_SQUIRREL,
+		Unit.UnitType.THORN_HEDGEHOG,
+		Unit.UnitType.TORTOISE_KNIGHT,
+		Unit.UnitType.SEED_FAIRY,
+		Unit.UnitType.SHIELD_SPIDER,
+		Unit.UnitType.FLAME_WOODPECKER,
+		Unit.UnitType.SONGBIRD,
+		Unit.UnitType.DRUM_BEAVER,
+		Unit.UnitType.THUNDER_MOTH,
+		Unit.UnitType.SPORE_MOSS,
+		Unit.UnitType.BOMB_TOAD,
+	],
+}
+
 
 func _ready():
 	GameEvents.gold_earned.connect(_on_gold_earned)
@@ -20,17 +99,20 @@ func _ready():
 	reroll(true)
 	GameEvents.gold_changed.emit(current_gold)
 
-	# SkillTree: 응급 보급 — spawn a free random 1-star unit
+	# SkillTree: 응급 보급 — spawn a free random 1-star T1 unit
 	if SkillTree.is_unlocked("global_emergency_supply"):
 		_spawn_free_starter_unit()
+
 
 func _on_gold_earned(amount: int):
 	current_gold += amount
 	GameEvents.gold_changed.emit(current_gold)
 
+
 func _on_gold_spent(amount: int):
 	current_gold -= amount
 	GameEvents.gold_changed.emit(current_gold)
+
 
 func reroll(is_free: bool = false):
 	if is_free or current_gold >= reroll_cost:
@@ -38,25 +120,33 @@ func reroll(is_free: bool = false):
 			GameEvents.gold_spent.emit(reroll_cost)
 		generate_shop_items()
 	else:
-		print("Not enough gold for reroll!")
+		GameEvents.not_enough_gold.emit()
+
 
 func generate_shop_items():
 	shop_slots.clear()
-	for i in range(5):
-		var type = randi() % 4
-		var element = randi() % 4
-		var cost = 0
-		var u_name = ""
-		match type:
-			0: cost = 15; u_name = "Warrior"
-			1: cost = 20; u_name = "Archer"
-			2: cost = 30; u_name = "Mage"
-			3: cost = 25; u_name = "Gunner"
+	var pool: Array = UNIT_POOL_BY_LEVEL.get(base_level, UNIT_POOL_BY_LEVEL[1])
+	var slot_count: int = _get_slot_count()
+	for i in range(slot_count):
+		var unit_type: Unit.UnitType = pool[randi() % pool.size()]
+		var data: Dictionary = Unit.UNIT_DATA[unit_type]
 		shop_slots.append({
-			"type": type, "element": element,
-			"cost": cost, "name": u_name, "is_sold": false
+			"unit_type": unit_type,
+			"name": data["name"],
+			"tags": (data["tags"] as Array).duplicate(),
+			"cost": data["cost"],
+			"is_sold": false
 		})
 	GameEvents.shop_refreshed.emit(shop_slots)
+
+
+func _get_slot_count() -> int:
+	if base_level >= 5:
+		return 7
+	elif base_level >= 4:
+		return 6
+	return 5
+
 
 func buy_unit_from_slot(slot_index: int):
 	if slot_index < 0 or slot_index >= shop_slots.size():
@@ -68,8 +158,7 @@ func buy_unit_from_slot(slot_index: int):
 		# 기존에 드래그 중인 유닛이 있으면 먼저 안전한 위치에 배치
 		placement_manager.force_drop_current()
 		var new_unit = unit_scene.instantiate()
-		new_unit.class_type = item.type as Unit.ClassType
-		new_unit.element_type = item.element as Unit.ElementType
+		new_unit.unit_type = item.unit_type as Unit.UnitType
 		get_tree().root.add_child(new_unit)
 		item.is_sold = true
 		GameEvents.shop_refreshed.emit(shop_slots)
@@ -77,7 +166,22 @@ func buy_unit_from_slot(slot_index: int):
 		# 버튼 UP 이벤트가 처리된 뒤 드래그 시작 (즉시 drop_unit 방지)
 		call_deferred("_start_unit_drag", new_unit)
 	else:
-		print("Not enough gold!")
+		GameEvents.not_enough_gold.emit()
+
+
+func upgrade_base() -> bool:
+	if base_level >= 5:
+		return false
+	var cost: int = LEVEL_UP_COSTS[base_level - 1]
+	if current_gold < cost:
+		GameEvents.not_enough_gold.emit()
+		return false
+	GameEvents.gold_spent.emit(cost)
+	base_level += 1
+	GameEvents.base_level_changed.emit(base_level)
+	reroll(true)
+	return true
+
 
 func _start_unit_drag(unit: Unit) -> void:
 	if is_instance_valid(unit) and placement_manager:
@@ -85,12 +189,12 @@ func _start_unit_drag(unit: Unit) -> void:
 		placement_manager.is_dragging = true
 		unit.is_dragging = true
 
+
 func _spawn_free_starter_unit():
 	if not unit_scene:
 		return
+	var t1_pool: Array = UNIT_POOL_BY_LEVEL[1]
 	var new_unit = unit_scene.instantiate()
-	new_unit.class_type = (randi() % 4) as Unit.ClassType
-	new_unit.element_type = (randi() % 4) as Unit.ElementType
+	new_unit.unit_type = t1_pool[randi() % t1_pool.size()] as Unit.UnitType
 	get_tree().root.add_child(new_unit)
-	# Place it on the field at a safe position
 	new_unit.global_position = Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))

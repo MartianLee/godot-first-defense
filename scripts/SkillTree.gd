@@ -12,6 +12,8 @@ var essence: int = 0
 var total_spent: int = 0
 var best_wave: int = 0
 var node_levels: Dictionary = {}   # node_id → current level (0 = locked)
+var run_history: Array = []        # last 10 runs [{wave, kills, essence, date}]
+var seen_relics: Array = []        # relic_id strings discovered across all runs
 
 # ─── Node Definitions ─────────────────────────────────────────────────────────
 # Fields: name, desc, max_level, costs (Array), prereqs (Array[String]),
@@ -21,40 +23,40 @@ const SKILL_NODES: Dictionary = {
 	"global_warrior_training": {
 		"name": "전사 훈련",
 		"desc": "모든 유닛 공격력\n+5% / +10% / +15%",
-		"max_level": 3, "costs": [50, 100, 150],
+		"max_level": 3, "costs": [80, 160, 250],
 		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "global",
 	},
 	"global_forest_protection": {
 		"name": "숲의 가호",
 		"desc": "모든 유닛 최대 HP\n+10% / +20% / +30%",
-		"max_level": 3, "costs": [50, 100, 150],
+		"max_level": 3, "costs": [80, 160, 250],
 		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "global",
 	},
 	"global_cabin_health": {
 		"name": "생명의 오두막",
 		"desc": "오두막 최대 HP\n+3 / +6 / +10",
-		"max_level": 3, "costs": [50, 100, 150],
+		"max_level": 3, "costs": [80, 160, 250],
 		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "global",
 	},
 	# ── Global Tier 2 ───────────────────────────────────────────────────────
 	"global_ambush": {
 		"name": "전략적 매복",
 		"desc": "런 시작 시 추가 골드\n+15 / +30 / +50",
-		"max_level": 3, "costs": [150, 200, 300],
+		"max_level": 3, "costs": [200, 320, 480],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 2, "category": "global",
 	},
 	"global_golden_forest": {
 		"name": "황금 숲",
 		"desc": "적 처치 시\n골드 +1 추가 획득",
-		"max_level": 1, "costs": [200],
+		"max_level": 1, "costs": [300],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 2, "category": "global",
 	},
 	"global_emergency_supply": {
 		"name": "응급 보급",
 		"desc": "런 시작 시\n무작위 1성 유닛 1기 무료",
-		"max_level": 1, "costs": [250],
+		"max_level": 1, "costs": [400],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 2, "category": "global",
 	},
@@ -62,14 +64,14 @@ const SKILL_NODES: Dictionary = {
 	"global_cabin_regen": {
 		"name": "오두막 재생",
 		"desc": "웨이브 클리어 시\n오두막 HP 1 회복",
-		"max_level": 1, "costs": [400],
+		"max_level": 1, "costs": [600],
 		"prereqs": ["global_ambush", "global_golden_forest", "global_emergency_supply"],
 		"prereq_count": 1, "tier": 3, "category": "global",
 	},
 	"global_elemental_link": {
 		"name": "원소의 연결",
 		"desc": "시너지 발동 조건\n2개 → 1개",
-		"max_level": 1, "costs": [500],
+		"max_level": 1, "costs": [800],
 		"prereqs": ["global_ambush", "global_golden_forest", "global_emergency_supply"],
 		"prereq_count": 2, "tier": 3, "category": "global",
 	},
@@ -77,14 +79,14 @@ const SKILL_NODES: Dictionary = {
 	"warrior_steel_will": {
 		"name": "강철 의지",
 		"desc": "전사 최대 HP\n+15% / +30%",
-		"max_level": 2, "costs": [75, 150],
+		"max_level": 2, "costs": [100, 200],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 1, "category": "warrior",
 	},
 	"warrior_berserker": {
 		"name": "광전사의 분노",
 		"desc": "전사 공격력\n+15% / +30%",
-		"max_level": 2, "costs": [75, 150],
+		"max_level": 2, "costs": [100, 200],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 1, "category": "warrior",
 	},
@@ -92,7 +94,7 @@ const SKILL_NODES: Dictionary = {
 	"warrior_aoe_strike": {
 		"name": "광역 강타",
 		"desc": "전사 공격 시 인접 적\n1명에게 50% 추가 데미지",
-		"max_level": 1, "costs": [250],
+		"max_level": 1, "costs": [400],
 		"prereqs": ["warrior_steel_will", "warrior_berserker"],
 		"prereq_count": 1, "tier": 2, "category": "warrior",
 	},
@@ -100,14 +102,14 @@ const SKILL_NODES: Dictionary = {
 	"archer_hawks_eye": {
 		"name": "매의 눈",
 		"desc": "궁수 사거리\n+20% / +40%",
-		"max_level": 2, "costs": [75, 150],
+		"max_level": 2, "costs": [100, 200],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 1, "category": "archer",
 	},
 	"archer_rapid_fire": {
 		"name": "연속사",
 		"desc": "궁수 공격 속도\n+15% / +30%",
-		"max_level": 2, "costs": [75, 150],
+		"max_level": 2, "costs": [100, 200],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 1, "category": "archer",
 	},
@@ -115,14 +117,14 @@ const SKILL_NODES: Dictionary = {
 	"archer_poison_arrow": {
 		"name": "독화살",
 		"desc": "궁수 공격에 20% 확률로\n독 부여 (2초간 추가 데미지)",
-		"max_level": 1, "costs": [200],
+		"max_level": 1, "costs": [320],
 		"prereqs": ["archer_hawks_eye", "archer_rapid_fire"],
 		"prereq_count": 1, "tier": 2, "category": "archer",
 	},
 	"archer_pierce": {
 		"name": "꿰뚫는 화살",
 		"desc": "궁수 투사체가\n적 1명을 추가 관통",
-		"max_level": 1, "costs": [250],
+		"max_level": 1, "costs": [400],
 		"prereqs": ["archer_hawks_eye", "archer_rapid_fire"],
 		"prereq_count": 1, "tier": 2, "category": "archer",
 	},
@@ -130,14 +132,14 @@ const SKILL_NODES: Dictionary = {
 	"mage_concentration": {
 		"name": "마법 집중",
 		"desc": "마법사 공격력\n+20% / +40%",
-		"max_level": 2, "costs": [75, 150],
+		"max_level": 2, "costs": [100, 200],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 1, "category": "mage",
 	},
 	"mage_amplification": {
 		"name": "원소 증폭",
 		"desc": "마법사 감지 범위\n+20% / +40%",
-		"max_level": 2, "costs": [75, 150],
+		"max_level": 2, "costs": [100, 200],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 1, "category": "mage",
 	},
@@ -145,14 +147,14 @@ const SKILL_NODES: Dictionary = {
 	"mage_mana_flow": {
 		"name": "마나 흐름",
 		"desc": "마법사 공격 속도\n+20%",
-		"max_level": 1, "costs": [200],
+		"max_level": 1, "costs": [320],
 		"prereqs": ["mage_concentration", "mage_amplification"],
 		"prereq_count": 1, "tier": 2, "category": "mage",
 	},
 	"mage_elemental_burst": {
 		"name": "원소 폭발",
 		"desc": "마법사 10회 공격마다\n다음 공격이 2배 데미지",
-		"max_level": 1, "costs": [250],
+		"max_level": 1, "costs": [400],
 		"prereqs": ["mage_concentration", "mage_amplification"],
 		"prereq_count": 1, "tier": 2, "category": "mage",
 	},
@@ -160,14 +162,14 @@ const SKILL_NODES: Dictionary = {
 	"gunner_fast_mag": {
 		"name": "고속 탄창",
 		"desc": "총잡이 공격 속도\n+15% / +30%",
-		"max_level": 2, "costs": [75, 150],
+		"max_level": 2, "costs": [100, 200],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 1, "category": "gunner",
 	},
 	"gunner_piercing_bullet": {
 		"name": "관통 탄환",
 		"desc": "총잡이 투사체가\n적 1 / 2명을 추가 관통",
-		"max_level": 2, "costs": [75, 150],
+		"max_level": 2, "costs": [100, 200],
 		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
 		"prereq_count": 1, "tier": 1, "category": "gunner",
 	},
@@ -175,14 +177,14 @@ const SKILL_NODES: Dictionary = {
 	"gunner_critical": {
 		"name": "조준 사격",
 		"desc": "총잡이 치명타 확률 15%\n치명타 시 데미지 2배",
-		"max_level": 1, "costs": [200],
+		"max_level": 1, "costs": [320],
 		"prereqs": ["gunner_fast_mag", "gunner_piercing_bullet"],
 		"prereq_count": 1, "tier": 2, "category": "gunner",
 	},
 	"gunner_barrage": {
 		"name": "포격 지원",
 		"desc": "총잡이 5회 공격마다\n범위 추가 타격 발동",
-		"max_level": 1, "costs": [250],
+		"max_level": 1, "costs": [400],
 		"prereqs": ["gunner_fast_mag", "gunner_piercing_bullet"],
 		"prereq_count": 1, "tier": 2, "category": "gunner",
 	},
@@ -193,11 +195,25 @@ func _ready() -> void:
 	load_data()
 	GameEvents.run_ended.connect(_on_run_ended)
 
-func _on_run_ended(waves: int, _kills: int, earned: int) -> void:
+func _on_run_ended(waves: int, kills: int, earned: int) -> void:
 	add_essence(earned)
 	if waves > best_wave:
 		best_wave = waves
+	var entry := {
+		"wave": waves,
+		"kills": kills,
+		"essence": earned,
+		"date": Time.get_date_string_from_system(),
+	}
+	run_history.push_front(entry)
+	if run_history.size() > 10:
+		run_history.resize(10)
 	save()
+
+func add_seen_relic(relic_id: String) -> void:
+	if relic_id not in seen_relics:
+		seen_relics.append(relic_id)
+		save()
 
 # ─── Prerequisite Check ───────────────────────────────────────────────────────
 func prerequisites_met(node_id: String) -> bool:
@@ -317,9 +333,11 @@ func add_essence(amount: int) -> void:
 # ─── Persistence ─────────────────────────────────────────────────────────────
 func save() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("meta", "essence", essence)
+	cfg.set_value("meta", "essence",     essence)
 	cfg.set_value("meta", "total_spent", total_spent)
-	cfg.set_value("meta", "best_wave", best_wave)
+	cfg.set_value("meta", "best_wave",   best_wave)
+	cfg.set_value("meta", "run_history", run_history)
+	cfg.set_value("meta", "seen_relics", seen_relics)
 	for node_id in node_levels:
 		if node_levels[node_id] > 0:
 			cfg.set_value("skill_nodes", node_id, node_levels[node_id])
@@ -331,8 +349,10 @@ func load_data() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return
-	essence    = cfg.get_value("meta", "essence",     0)
+	essence     = cfg.get_value("meta", "essence",     0)
 	total_spent = cfg.get_value("meta", "total_spent", 0)
-	best_wave  = cfg.get_value("meta", "best_wave",   0)
+	best_wave   = cfg.get_value("meta", "best_wave",   0)
+	run_history = cfg.get_value("meta", "run_history", [])
+	seen_relics = cfg.get_value("meta", "seen_relics", [])
 	for node_id in SKILL_NODES:
 		node_levels[node_id] = cfg.get_value("skill_nodes", node_id, 0)

@@ -19,13 +19,18 @@ signal game_over
 signal gold_earned(amount: int)
 signal gold_spent(amount: int)
 signal gold_changed(current_gold: int)
+signal not_enough_gold
 
 signal wave_started(wave_number: int)
 signal wave_finished(wave_number: int)
-signal preparation_started(wave: int, duration: float)
+signal preparation_started(wave: int, duration: float, hint: String)
+signal wave_enemy_count_changed(remaining: int, total: int)
 signal shop_refreshed(items: Array)
 
-signal synergy_updated(active_synergies: Dictionary) # { ElementType: count }
+signal enemy_split(path_node: Node3D, prog: float)
+
+signal synergy_updated(active_synergies: Dictionary) # { Tag(int): { "count": int, "units": [String] } }
+signal base_level_changed(level: int)               # 기지 레벨업 시 emit
 
 # --- Meta Progression ---
 signal enemy_defeated                                                    # 적 1기 처치 (통계 집계용)

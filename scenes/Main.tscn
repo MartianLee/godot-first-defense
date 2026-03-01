@@ -1,16 +1,15 @@
-[gd_scene load_steps=13 format=3 uid="uid://c7v1e2w3x4y50"]
+[gd_scene format=3 uid="uid://c7v1e2w3x4y50"]
 
 [ext_resource type="PackedScene" uid="uid://bfh5s00uew4fb" path="res://scenes/Enemy.tscn" id="1_enemy_scene"]
-[ext_resource type="Script" path="res://scripts/WaveManager.gd" id="2_wave_script"]
-[ext_resource type="Script" path="res://scripts/Base.gd" id="3_base_script"]
-[ext_resource type="Script" path="res://scripts/HUD.gd" id="4_hud_script"]
-[ext_resource type="Script" path="res://scripts/PlacementManager.gd" id="5_placement_script"]
-[ext_resource type="Script" path="res://scripts/ShopManager.gd" id="6_shop_script"]
+[ext_resource type="Script" uid="uid://c0u7380mejgvt" path="res://scripts/WaveManager.gd" id="2_wave_script"]
+[ext_resource type="Script" uid="uid://oyv4pqtcov4f" path="res://scripts/HUD.gd" id="4_hud_script"]
+[ext_resource type="Script" uid="uid://m6xfww8m1rxq" path="res://scripts/PlacementManager.gd" id="5_placement_script"]
+[ext_resource type="Script" uid="uid://cfm6d5yx11csy" path="res://scripts/ShopManager.gd" id="6_shop_script"]
 [ext_resource type="PackedScene" uid="uid://c8v1e2w3x4y51" path="res://scenes/Unit.tscn" id="7_unit_scene"]
 [ext_resource type="PackedScene" uid="uid://cax2w3x4y5055" path="res://scenes/Cabin.tscn" id="8_cabin_scene"]
-[ext_resource type="PackedScene" uid="uid://b10v1e2w3x4y56" path="res://scenes/Tree.tscn" id="9_tree_scene"]
-[ext_resource type="PackedScene" uid="uid://b11v1e2w3x4y57" path="res://scenes/Rock.tscn" id="10_rock_scene"]
-[ext_resource type="Script" path="res://scripts/CameraController.gd" id="11_cam_script"]
+[ext_resource type="PackedScene" uid="uid://c1ryj75ch3usp" path="res://scenes/Tree.tscn" id="9_tree_scene"]
+[ext_resource type="PackedScene" uid="uid://c2ryj75ch3usq" path="res://scenes/Rock.tscn" id="10_rock_scene"]
+[ext_resource type="Script" uid="uid://i4y1el3ovkxu" path="res://scripts/CameraController.gd" id="11_cam_script"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.384, 0.455, 0.549, 1)
@@ -34,50 +33,48 @@ _data = {
 "points": PackedVector3Array(0, 0, 0, 0, 0, 0, -8, 0, -8, 0, 0, 0, 0, 0, 0, 8, 0, -8, 0, 0, 0, 0, 0, 0, 8, 0, 8, 0, 0, 0, 0, 0, 0, -8, 0, 8, 0, 0, 0, 0, 0, 0, -8, 0, -7, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 "tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0)
 }
+point_count = 6
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Path"]
 albedo_color = Color(0.7, 0.5, 0.3, 1)
 
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node3D" unique_id=1983653441]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=2016981661]
 environment = SubResource("Environment_1")
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=809570408]
 transform = Transform3D(-0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, 0.75, -0.433013, 0, 10, 0)
 shadow_enabled = true
 
-[node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 20, 20)
+[node name="Camera3D" type="Camera3D" parent="." unique_id=780134048]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 21, 19)
 projection = 1
-size = 20.0
+size = 17.0
 script = ExtResource("11_cam_script")
 
-[node name="ShopManager" type="Node" parent="."]
+[node name="ShopManager" type="Node" parent="." unique_id=1551035591]
 script = ExtResource("6_shop_script")
 unit_scene = ExtResource("7_unit_scene")
 placement_manager_path = NodePath("../PlacementManager")
 
-[node name="PlacementManager" type="Node3D" parent="."]
+[node name="PlacementManager" type="Node3D" parent="." unique_id=1760028065]
 script = ExtResource("5_placement_script")
 camera_path = NodePath("../Camera3D")
 enemy_path_node = NodePath("../Map/EnemyPath")
 
-[node name="WaveManager" type="Node3D" parent="."]
+[node name="WaveManager" type="Node3D" parent="." unique_id=291307059]
 script = ExtResource("2_wave_script")
 enemy_scene = ExtResource("1_enemy_scene")
 path_node_path = NodePath("../Map/EnemyPath")
-preparation_time = 10.0
-base_enemy_count = 5
-spawn_interval = 0.8
 
-[node name="Timer" type="Timer" parent="WaveManager"]
+[node name="Timer" type="Timer" parent="WaveManager" unique_id=2092540470]
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1536505365]
 process_mode = 3
 script = ExtResource("4_hud_script")
 
-[node name="Control" type="Control" parent="HUD"]
+[node name="Control" type="Control" parent="HUD" unique_id=1669416038]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -85,14 +82,15 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="TopBarBg" type="ColorRect" parent="HUD/Control"]
+[node name="TopBarBg" type="ColorRect" parent="HUD/Control" unique_id=676474471]
 layout_mode = 1
+anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 58.0
 grow_horizontal = 2
 color = Color(0.06, 0.06, 0.1, 0.9)
 
-[node name="HealthLabel" type="Label" parent="HUD/Control"]
+[node name="HealthLabel" type="Label" parent="HUD/Control" unique_id=585272930]
 layout_mode = 0
 offset_left = 16.0
 offset_top = 13.0
@@ -101,7 +99,7 @@ offset_bottom = 46.0
 theme_override_font_sizes/font_size = 20
 text = "HP: 20 / 20"
 
-[node name="GoldLabel" type="Label" parent="HUD/Control"]
+[node name="GoldLabel" type="Label" parent="HUD/Control" unique_id=1280582033]
 layout_mode = 0
 offset_left = 200.0
 offset_top = 13.0
@@ -110,7 +108,7 @@ offset_bottom = 46.0
 theme_override_font_sizes/font_size = 20
 text = "💰 50"
 
-[node name="WaveLabel" type="Label" parent="HUD/Control"]
+[node name="WaveLabel" type="Label" parent="HUD/Control" unique_id=311977612]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
@@ -124,20 +122,21 @@ theme_override_font_sizes/font_size = 24
 text = "Wave: 1"
 horizontal_alignment = 2
 
-
-[node name="SynergyBg" type="ColorRect" parent="HUD/Control"]
+[node name="SynergyBg" type="ColorRect" parent="HUD/Control" unique_id=411304426]
 layout_mode = 1
+anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 12.0
 offset_top = -216.0
-offset_right = 226.0
+offset_right = 196.0
 offset_bottom = -12.0
 grow_vertical = 0
 color = Color(0.05, 0.1, 0.05, 0.88)
 
-[node name="SynergyLabel" type="RichTextLabel" parent="HUD/Control"]
+[node name="SynergyLabel" type="RichTextLabel" parent="HUD/Control" unique_id=1624523155]
 layout_mode = 1
+anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 12.0
@@ -145,26 +144,21 @@ offset_top = -216.0
 offset_right = 226.0
 offset_bottom = -12.0
 grow_vertical = 0
+theme_override_font_sizes/normal_font_size = 14
 bbcode_enabled = true
 scroll_active = false
-theme_override_font_sizes/normal_font_size = 14
 
-[node name="UnitInfoPanel" type="Panel" parent="HUD/Control"]
+[node name="UnitInfoPanel" type="Panel" parent="HUD/Control" unique_id=1175011594]
 visible = false
 layout_mode = 1
-anchors_preset = 0
-anchor_left = 0.0
-anchor_top = 0.0
-anchor_right = 0.0
-anchor_bottom = 0.0
 offset_left = 10.0
 offset_top = 66.0
-offset_right = 250.0
-offset_bottom = 330.0
+offset_right = 196.0
+offset_bottom = 360.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="NameLabel" type="Label" parent="HUD/Control/UnitInfoPanel"]
+[node name="NameLabel" type="Label" parent="HUD/Control/UnitInfoPanel" unique_id=1567225764]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
@@ -175,7 +169,7 @@ text = "Unit Name"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="StatsLabel" type="Label" parent="HUD/Control/UnitInfoPanel"]
+[node name="StatsLabel" type="Label" parent="HUD/Control/UnitInfoPanel" unique_id=719199920]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -194,7 +188,7 @@ Damage: 10
 Speed: 1.0
 Range: 5.0"
 
-[node name="SellButton" type="Button" parent="HUD/Control/UnitInfoPanel"]
+[node name="SellButton" type="Button" parent="HUD/Control/UnitInfoPanel" unique_id=959426118]
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0
@@ -209,61 +203,58 @@ grow_vertical = 0
 theme_override_colors/font_color = Color(1, 0.3, 0.3, 1)
 text = "SELL UNIT"
 
-[node name="ShopBg" type="ColorRect" parent="HUD/Control"]
+[node name="ShopBg" type="ColorRect" parent="HUD/Control" unique_id=2018373806]
 layout_mode = 1
+anchors_preset = 11
 anchor_left = 1.0
-anchor_top = 0.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -165.0
-offset_top = 0.0
-offset_right = 0.0
-offset_bottom = 0.0
+offset_top = 52.0
 grow_horizontal = 0
 grow_vertical = 2
 color = Color(0.06, 0.06, 0.1, 0.88)
 
-
-[node name="ShopUI" type="VBoxContainer" parent="HUD/Control"]
+[node name="ShopUI" type="VBoxContainer" parent="HUD/Control" unique_id=738594170]
 layout_mode = 1
+anchors_preset = 11
 anchor_left = 1.0
-anchor_top = 0.0
 anchor_right = 1.0
-anchor_bottom = 0.0
+anchor_bottom = 1.0
 offset_left = -158.0
-offset_top = 10.0
+offset_top = 66.0
 offset_right = -7.0
-offset_bottom = 10.0
+offset_bottom = -10.0
 grow_horizontal = 0
 grow_vertical = 2
 theme_override_constants/separation = 8
 
-[node name="RerollButton" type="Button" parent="HUD/Control/ShopUI"]
+[node name="RerollButton" type="Button" parent="HUD/Control/ShopUI" unique_id=1082647979]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Reroll (5G)"
 
-[node name="Slot1" type="Button" parent="HUD/Control/ShopUI"]
+[node name="Slot1" type="Button" parent="HUD/Control/ShopUI" unique_id=1163307882]
 custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 
-[node name="Slot2" type="Button" parent="HUD/Control/ShopUI"]
+[node name="Slot2" type="Button" parent="HUD/Control/ShopUI" unique_id=1252376080]
 custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 
-[node name="Slot3" type="Button" parent="HUD/Control/ShopUI"]
+[node name="Slot3" type="Button" parent="HUD/Control/ShopUI" unique_id=822377204]
 custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 
-[node name="Slot4" type="Button" parent="HUD/Control/ShopUI"]
+[node name="Slot4" type="Button" parent="HUD/Control/ShopUI" unique_id=1601946772]
 custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 
-[node name="Slot5" type="Button" parent="HUD/Control/ShopUI"]
+[node name="Slot5" type="Button" parent="HUD/Control/ShopUI" unique_id=966990432]
 custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 
-[node name="StartScreen" type="Panel" parent="HUD/Control"]
+[node name="StartScreen" type="Panel" parent="HUD/Control" unique_id=362993539]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -271,7 +262,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Title" type="Label" parent="HUD/Control/StartScreen"]
+[node name="Title" type="Label" parent="HUD/Control/StartScreen" unique_id=754341447]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -288,7 +279,7 @@ theme_override_font_sizes/font_size = 72
 text = "First Defense"
 horizontal_alignment = 1
 
-[node name="StartButton" type="Button" parent="HUD/Control/StartScreen"]
+[node name="StartButton" type="Button" parent="HUD/Control/StartScreen" unique_id=2047219207]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -304,7 +295,7 @@ grow_vertical = 2
 theme_override_font_sizes/font_size = 32
 text = "START GAME"
 
-[node name="GameOverPanel" type="Panel" parent="HUD/Control"]
+[node name="GameOverPanel" type="Panel" parent="HUD/Control" unique_id=1440156178]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -313,7 +304,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Label" type="Label" parent="HUD/Control/GameOverPanel"]
+[node name="Label" type="Label" parent="HUD/Control/GameOverPanel" unique_id=1483422532]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -331,7 +322,7 @@ theme_override_font_sizes/font_size = 48
 text = "GAME OVER"
 horizontal_alignment = 1
 
-[node name="FinalWaveLabel" type="Label" parent="HUD/Control/GameOverPanel"]
+[node name="FinalWaveLabel" type="Label" parent="HUD/Control/GameOverPanel" unique_id=655776007]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -348,7 +339,7 @@ theme_override_font_sizes/font_size = 24
 text = "You survived until Wave X"
 horizontal_alignment = 1
 
-[node name="RestartButton" type="Button" parent="HUD/Control/GameOverPanel"]
+[node name="RestartButton" type="Button" parent="HUD/Control/GameOverPanel" unique_id=358046086]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -363,20 +354,20 @@ grow_horizontal = 2
 grow_vertical = 2
 text = "TRY AGAIN"
 
-[node name="Map" type="Node3D" parent="."]
+[node name="Map" type="Node3D" parent="." unique_id=635190561]
 
-[node name="Ground" type="CSGBox3D" parent="Map"]
+[node name="Ground" type="CSGBox3D" parent="Map" unique_id=1667353945]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 use_collision = true
 size = Vector3(20, 1, 20)
 material = SubResource("StandardMaterial3D_Grass")
 
-[node name="Cabin" parent="Map" instance=ExtResource("8_cabin_scene")]
+[node name="Cabin" parent="Map" unique_id=1858876671 instance=ExtResource("8_cabin_scene")]
 
-[node name="EnemyPath" type="Path3D" parent="Map"]
+[node name="EnemyPath" type="Path3D" parent="Map" unique_id=450953873]
 curve = SubResource("Curve3D_1")
 
-[node name="PathVisual" type="CSGPolygon3D" parent="Map/EnemyPath"]
+[node name="PathVisual" type="CSGPolygon3D" parent="Map/EnemyPath" unique_id=656848194]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
 polygon = PackedVector2Array(-0.7, 0, 0.7, 0, 0.7, 0.1, -0.7, 0.1)
 mode = 2
@@ -385,41 +376,43 @@ path_interval_type = 0
 path_interval = 1.0
 path_simplify_angle = 0.0
 path_rotation = 1
+path_rotation_accurate = false
 path_local = false
 path_continuous_u = true
 path_u_distance = 1.0
 path_joined = false
 material = SubResource("StandardMaterial3D_Path")
 
-[node name="Decorations" type="Node3D" parent="Map"]
+[node name="Decorations" type="Node3D" parent="Map" unique_id=1762543055]
 
-[node name="Tree1" parent="Map/Decorations" instance=ExtResource("9_tree_scene")]
+[node name="Tree1" parent="Map/Decorations" unique_id=1714285582 instance=ExtResource("9_tree_scene")]
 transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -9.5, 0, -5)
 
-[node name="Tree2" parent="Map/Decorations" instance=ExtResource("9_tree_scene")]
+[node name="Tree2" parent="Map/Decorations" unique_id=1701403560 instance=ExtResource("9_tree_scene")]
 transform = Transform3D(0.174, 0, 0.985, 0, 1, 0, -0.985, 0, 0.174, -9, 0, 3.5)
 
-[node name="Tree3" parent="Map/Decorations" instance=ExtResource("9_tree_scene")]
+[node name="Tree3" parent="Map/Decorations" unique_id=69516889 instance=ExtResource("9_tree_scene")]
 transform = Transform3D(-0.342, 0, 0.94, 0, 1, 0, -0.94, 0, -0.342, -5, 0, -9.5)
 
-[node name="Tree4" parent="Map/Decorations" instance=ExtResource("9_tree_scene")]
+[node name="Tree4" parent="Map/Decorations" unique_id=968164469 instance=ExtResource("9_tree_scene")]
 transform = Transform3D(0.94, 0, 0.342, 0, 1, 0, -0.342, 0, 0.94, 4, 0, -9.5)
 
-[node name="Tree5" parent="Map/Decorations" instance=ExtResource("9_tree_scene")]
+[node name="Tree5" parent="Map/Decorations" unique_id=896007361 instance=ExtResource("9_tree_scene")]
 transform = Transform3D(-0.985, 0, 0.174, 0, 1, 0, -0.174, 0, -0.985, 9.5, 0, -4)
 
-[node name="Rock1" parent="Map/Decorations" instance=ExtResource("10_rock_scene")]
+[node name="Rock1" parent="Map/Decorations" unique_id=647047390 instance=ExtResource("10_rock_scene")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 5)
 
-[node name="Rock2" parent="Map/Decorations" instance=ExtResource("10_rock_scene")]
+[node name="Rock2" parent="Map/Decorations" unique_id=1288478837 instance=ExtResource("10_rock_scene")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 6)
 
-[node name="Tree6" parent="Map/Decorations" instance=ExtResource("9_tree_scene")]
+[node name="Tree6" parent="Map/Decorations" unique_id=1832406908 instance=ExtResource("9_tree_scene")]
 transform = Transform3D(-0.94, 0, -0.342, 0, 1, 0, 0.342, 0, -0.94, 9, 0, 5.5)
 
-[node name="Tree7" parent="Map/Decorations" instance=ExtResource("9_tree_scene")]
+[node name="Tree7" parent="Map/Decorations" unique_id=1897513935 instance=ExtResource("9_tree_scene")]
 transform = Transform3D(-0.819, 0, 0.574, 0, 1, 0, -0.574, 0, -0.819, 5, 0, 9.5)
 
+[connection signal="timeout" from="WaveManager/Timer" to="WaveManager" method="_on_timer_timeout"]
 [connection signal="pressed" from="HUD/Control/UnitInfoPanel/SellButton" to="HUD" method="_on_sell_button_pressed"]
 [connection signal="pressed" from="HUD/Control/ShopUI/RerollButton" to="ShopManager" method="reroll" binds= [false]]
 [connection signal="pressed" from="HUD/Control/ShopUI/Slot1" to="ShopManager" method="buy_unit_from_slot" binds= [0]]
@@ -429,4 +422,3 @@ transform = Transform3D(-0.819, 0, 0.574, 0, 1, 0, -0.574, 0, -0.819, 5, 0, 9.5)
 [connection signal="pressed" from="HUD/Control/ShopUI/Slot5" to="ShopManager" method="buy_unit_from_slot" binds= [4]]
 [connection signal="pressed" from="HUD/Control/StartScreen/StartButton" to="HUD" method="_on_start_button_pressed"]
 [connection signal="pressed" from="HUD/Control/GameOverPanel/RestartButton" to="HUD" method="_on_restart_button_pressed"]
-[connection signal="timeout" from="WaveManager/Timer" to="WaveManager" method="_on_timer_timeout"]

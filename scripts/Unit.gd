@@ -2,53 +2,89 @@ extends CharacterBody3D
 class_name Unit
 
 # --- Enums ---
-enum ClassType { WARRIOR, ARCHER, MAGE, GUNNER }
-enum ElementType { FIRE, ICE, ELECTRIC, EARTH }
+enum UnitType {
+	VINE_GOLEM, TORTOISE_KNIGHT, MOLE_SOLDIER,
+	ROCK_MONKEY, POISON_FROG, SEED_FAIRY,
+	LIGHTNING_SQUIRREL, FLAME_WOODPECKER,
+	SONGBIRD, SPORE_MOSS,
+	SHIELD_SPIDER, BOMB_TOAD,
+	# 신규 3종 (PRD §3.2 추가)
+	THORN_HEDGEHOG, DRUM_BEAVER, THUNDER_MOTH
+}
+enum Tag { NATURE, GUARDIAN, POISON, CHAIN, MUSIC, BEAST }
 
-# --- Exported Variables ---
-@export_group("Base Stats")
-@export var unit_name: String = "Animal Warrior"
-@export var class_type: ClassType = ClassType.WARRIOR
-@export var element_type: ElementType = ElementType.EARTH
-@export var max_health: float = 100.0
-@export var attack_damage: float = 10.0
-@export var attack_range: float = 5.0
-@export var attack_speed: float = 1.0
-
-@export_group("Stars")
-@export_range(1, 3) var stars: int = 1
-
-@export_group("Combat")
-@export var projectile_scene: PackedScene
-
-# --- Internal Variables ---
-var current_health: float
-var attack_timer: float = 0.0
-var target: Node3D = null
-var is_dragging: bool = false
-
-# --- Attack counters (for T2 skill effects) ---
-var attack_count: int = 0          # mage_elemental_burst: every 10th attack hits 2x
-var gunner_shot_count: int = 0     # gunner_barrage: every 5th shot fires AoE
-
-# --- Buffs (Synergy) ---
-var damage_multiplier: float = 1.0
-var speed_multiplier: float = 1.0
-var has_ice_slow: bool = false
-var had_earth_synergy: bool = false
-
-# --- 클래스별 3D 모델 경로 (모델 준비된 클래스만 등록) ---
-const CLASS_MODELS: Dictionary = {
-	ClassType.GUNNER: "res://assets/models/unit-gunner1.glb",
-	# ClassType.WARRIOR: "res://assets/models/unit-warrior1.glb",
-	# ClassType.ARCHER:  "res://assets/models/unit-archer1.glb",
-	# ClassType.MAGE:    "res://assets/models/unit-mage1.glb",
+# --- Unit Data (per-type base stats) ---
+const UNIT_DATA: Dictionary = {
+	UnitType.VINE_GOLEM:         { "name": "덩굴 골렘",       "tags": [Tag.NATURE, Tag.GUARDIAN], "hp": 200.0, "damage": 22.0, "range": 2.5, "speed": 0.8, "cost": 10 },
+	UnitType.TORTOISE_KNIGHT:    { "name": "거북 기사",        "tags": [Tag.GUARDIAN, Tag.NATURE], "hp": 300.0, "damage": 15.0, "range": 2.0, "speed": 0.6, "cost": 12 },
+	UnitType.MOLE_SOLDIER:       { "name": "두더지 병사",      "tags": [Tag.NATURE, Tag.BEAST],    "hp": 120.0, "damage": 18.0, "range": 2.5, "speed": 1.0, "cost":  8 },
+	UnitType.ROCK_MONKEY:        { "name": "돌 던지는 원숭이", "tags": [Tag.BEAST, Tag.CHAIN],     "hp": 100.0, "damage": 25.0, "range": 5.0, "speed": 1.0, "cost": 10 },
+	UnitType.POISON_FROG:        { "name": "독 개구리",        "tags": [Tag.POISON, Tag.BEAST],    "hp":  90.0, "damage": 10.0, "range": 6.0, "speed": 1.2, "cost":  8 },
+	UnitType.SEED_FAIRY:         { "name": "씨앗 요정",        "tags": [Tag.NATURE, Tag.POISON],   "hp":  70.0, "damage":  8.0, "range": 7.0, "speed": 0.8, "cost": 10 },
+	UnitType.LIGHTNING_SQUIRREL: { "name": "번개 다람쥐",      "tags": [Tag.CHAIN, Tag.BEAST],     "hp":  80.0, "damage": 18.0, "range": 7.0, "speed": 2.0, "cost": 10 },
+	UnitType.FLAME_WOODPECKER:   { "name": "화염 딱따구리",    "tags": [Tag.CHAIN],                "hp":  75.0, "damage": 12.0, "range": 8.0, "speed": 3.0, "cost": 10 },
+	UnitType.SONGBIRD:           { "name": "노래하는 새",      "tags": [Tag.MUSIC],                "hp":  60.0, "damage":  0.0, "range": 5.0, "speed": 0.0, "cost": 12 },
+	UnitType.SPORE_MOSS:         { "name": "포자 이끼 구체",   "tags": [Tag.POISON, Tag.NATURE],   "hp":  80.0, "damage":  8.0, "range": 4.0, "speed": 0.0, "cost": 10 },
+	UnitType.SHIELD_SPIDER:      { "name": "방패 거미",        "tags": [Tag.GUARDIAN, Tag.POISON], "hp": 110.0, "damage": 10.0, "range": 6.0, "speed": 1.5, "cost": 10 },
+	UnitType.BOMB_TOAD:          { "name": "폭탄 두꺼비",      "tags": [Tag.BEAST, Tag.CHAIN],     "hp": 100.0, "damage": 20.0, "range": 5.0, "speed": 0.7, "cost": 12 },
+	# 신규 3종
+	UnitType.THORN_HEDGEHOG:     { "name": "가시 고슴도치",    "tags": [Tag.BEAST, Tag.GUARDIAN],  "hp": 140.0, "damage": 14.0, "range": 2.2, "speed": 0.9, "cost":  8 },
+	UnitType.DRUM_BEAVER:        { "name": "드럼 비버",        "tags": [Tag.MUSIC, Tag.GUARDIAN],  "hp": 100.0, "damage":  8.0, "range": 5.0, "speed": 0.6, "cost": 12 },
+	UnitType.THUNDER_MOTH:       { "name": "번개 나방",        "tags": [Tag.CHAIN, Tag.NATURE],    "hp":  85.0, "damage": 20.0, "range": 6.5, "speed": 1.4, "cost": 12 },
 }
 
+# Maps UnitType → old ClassType int for SkillTree compatibility
+# (0=WARRIOR, 1=ARCHER, 2=MAGE, 3=GUNNER)
+const CLASS_COMPAT: Dictionary = {
+	UnitType.VINE_GOLEM: 0, UnitType.TORTOISE_KNIGHT: 0, UnitType.MOLE_SOLDIER: 0,
+	UnitType.ROCK_MONKEY: 1, UnitType.POISON_FROG: 1, UnitType.SEED_FAIRY: 2,
+	UnitType.LIGHTNING_SQUIRREL: 1, UnitType.FLAME_WOODPECKER: 3,
+	UnitType.SONGBIRD: 2, UnitType.SPORE_MOSS: 2,
+	UnitType.SHIELD_SPIDER: 1, UnitType.BOMB_TOAD: 3,
+	UnitType.THORN_HEDGEHOG: 0, UnitType.DRUM_BEAVER: 2, UnitType.THUNDER_MOTH: 1,
+}
+
+# Real GLB models — add entries when 3D assets are ready
+const UNIT_MODELS: Dictionary = {
+	# UnitType.VINE_GOLEM: "res://assets/models/unit-vine-golem.glb",
+}
+
+# --- Exported ---
+@export var unit_type: UnitType = UnitType.VINE_GOLEM
+@export_range(1, 3) var stars: int = 1
+@export var projectile_scene: PackedScene
+
 @export_group("Model")
-@export var model_y_offset: float = 0.5  # 원점이 모델 중앙일 때 위로 올리는 값
-@export var outline_scale: float = 1.06  # 아웃라인 두께 (1.0 기준)
-@export var outline_color: Color = Color(1.0, 0.88, 0.0)  # 노란색
+@export var outline_scale: float = 1.06
+@export var outline_color: Color = Color(1.0, 0.88, 0.0)
+
+# --- Derived stats (set by setup_unit) ---
+var unit_name: String = ""
+var tags: Array = []
+var max_health: float = 100.0
+var current_health: float = 100.0
+var attack_damage: float = 10.0
+var attack_range: float = 5.0
+var attack_speed: float = 1.0
+var base_max_health: float = 100.0  # post-SkillTree, pre-synergy baseline
+
+# --- State ---
+var is_dragging: bool = false
+var attack_timer: float = 0.0
+var target: Node3D = null
+var attack_count: int = 0
+
+# --- Special timers (Songbird / Spore Moss / Bomb Toad) ---
+var _special_timer: float = 0.0
+var _gold_timer: float = 0.0
+
+# --- Synergy buffs ---
+var damage_multiplier: float = 1.0
+var speed_multiplier: float = 1.0
+var has_nature_slow: bool = false
+var has_chain_synergy: bool = false
+var poison_damage_mult: float = 1.0
+var had_guardian_synergy: bool = false
 
 # --- Nodes ---
 @onready var sprite: Sprite3D = $Sprite3D
@@ -58,27 +94,69 @@ const CLASS_MODELS: Dictionary = {
 var _model_node: Node = null
 var _outline_nodes: Array[MeshInstance3D] = []
 
-func _ready():
-	current_health = max_health
+
+func _ready() -> void:
 	setup_unit()
 	apply_skill_tree_buffs()
 	add_to_group("Unit")
-	_load_3d_model()
-
+	_load_model()
+	_update_detection_radius()
 	GameEvents.synergy_updated.connect(_on_synergy_updated)
 
-func _load_3d_model() -> void:
-	if not CLASS_MODELS.has(class_type):
+
+func setup_unit() -> void:
+	var data: Dictionary = UNIT_DATA[unit_type]
+	unit_name = data["name"]
+	tags = (data["tags"] as Array).duplicate()
+	var star_mult := 1.0 + (stars - 1) * 0.5
+	max_health = data["hp"] * star_mult
+	base_max_health = max_health
+	current_health = max_health
+	attack_damage = data["damage"] * star_mult
+	attack_range = data["range"]
+	attack_speed = data["speed"]
+	scale = Vector3(star_mult, star_mult, star_mult)
+
+
+func apply_skill_tree_buffs() -> void:
+	var compat: int = int(CLASS_COMPAT.get(int(unit_type), 0))
+	attack_damage *= SkillTree.get_damage_multiplier(compat)
+	var hp_mult := SkillTree.get_hp_multiplier(compat)
+	max_health *= hp_mult
+	base_max_health = max_health
+	current_health = max_health
+	attack_speed *= SkillTree.get_attack_speed_multiplier(compat)
+	attack_range *= SkillTree.get_range_multiplier(compat)
+
+
+func _update_detection_radius() -> void:
+	if not detection_area:
 		return
-	var path: String = CLASS_MODELS[class_type]
-	if not ResourceLoader.exists(path):
-		return
-	var model_instance := (load(path) as PackedScene).instantiate()
-	_model_node = model_instance
-	add_child(model_instance)
-	model_instance.position.y = model_y_offset
+	var shape_node := detection_area.get_child(0) as CollisionShape3D
+	if shape_node:
+		var sphere := SphereShape3D.new()
+		sphere.radius = max(attack_range + 2.0, 5.0)
+		shape_node.shape = sphere
+
+
+# ── Model Loading ─────────────────────────────────────────────────────────────
+
+func _load_model() -> void:
+	if UNIT_MODELS.has(unit_type):
+		var path: String = UNIT_MODELS[unit_type]
+		if ResourceLoader.exists(path):
+			var inst := (load(path) as PackedScene).instantiate()
+			_model_node = inst
+			add_child(inst)
+			_fix_model_transparency(inst)
+			sprite.hide()
+			return
+	# Fall back to primitive mesh builder
+	var mesh_root := UnitMeshBuilder.build(int(unit_type))
+	_model_node = mesh_root
+	add_child(mesh_root)
 	sprite.hide()
-	_fix_model_transparency(model_instance)
+
 
 func _fix_model_transparency(root: Node) -> void:
 	var found: Array[MeshInstance3D] = []
@@ -95,40 +173,41 @@ func _fix_model_transparency(root: Node) -> void:
 			mat = mat.duplicate()
 			mesh.set_surface_override_material(i, mat)
 			if mat is StandardMaterial3D:
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-				var c: Color = mat.albedo_color
+				var smat := mat as StandardMaterial3D
+				smat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				var c: Color = smat.albedo_color
 				c.a = 1.0
-				mat.albedo_color = c
+				smat.albedo_color = c
+
 
 func _collect_meshes(node: Node, result: Array[MeshInstance3D]) -> void:
 	if node is MeshInstance3D:
-		result.append(node)
+		result.append(node as MeshInstance3D)
 	for child in node.get_children():
 		_collect_meshes(child, result)
 
-func set_selected(is_selected: bool):
+
+# ── Selection / Outline ───────────────────────────────────────────────────────
+
+func set_selected(is_selected: bool) -> void:
 	if _model_node:
 		_set_outline(is_selected)
 	else:
 		selection_sprite.visible = is_selected
 
+
 func _set_outline(show: bool) -> void:
-	# 기존 아웃라인 제거
 	for node in _outline_nodes:
 		if is_instance_valid(node):
 			node.queue_free()
 	_outline_nodes.clear()
-
 	if not show or not _model_node:
 		return
-
-	# 아웃라인용 재질 (앞면 컬링 → 뒷면만 노란색으로 렌더)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = outline_color
 	mat.cull_mode = BaseMaterial3D.CULL_FRONT
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-
 	var found: Array[MeshInstance3D] = []
 	_collect_meshes(_model_node, found)
 	for mesh in found:
@@ -139,88 +218,106 @@ func _set_outline(show: bool) -> void:
 		mesh.add_child(outline)
 		_outline_nodes.append(outline)
 
-func sell():
-	var base_costs = [15, 20, 30, 25]
-	var unit_cost = base_costs[class_type]
-	var total_value = unit_cost * pow(3, stars - 1)
-	var refund = int(total_value * 0.7)
-	GameEvents.gold_earned.emit(refund)
+
+# ── Economy ───────────────────────────────────────────────────────────────────
+
+func sell() -> void:
+	var cost: int = UNIT_DATA[unit_type]["cost"]
+	var total := cost * pow(3, stars - 1)
+	GameEvents.gold_earned.emit(int(total * 0.7))
 	die()
 
-func apply_class_stats():
-	match class_type:
-		ClassType.WARRIOR:
-			unit_name = "Bear Warrior"
-			attack_range = 2.0
-			attack_damage = 20.0
-			attack_speed = 1.2
-			sprite.modulate = Color(0.8, 0.5, 0.2)
-		ClassType.ARCHER:
-			unit_name = "Rabbit Archer"
-			attack_range = 8.0
-			attack_damage = 12.0
-			attack_speed = 1.8
-			sprite.modulate = Color(0.2, 0.8, 0.2)
-		ClassType.MAGE:
-			unit_name = "Cat Mage"
-			attack_range = 6.0
-			attack_damage = 30.0
-			attack_speed = 0.6
-			sprite.modulate = Color(0.6, 0.2, 0.9)
-		ClassType.GUNNER:
-			unit_name = "Fox Gunner"
-			attack_range = 10.0
-			attack_damage = 15.0
-			attack_speed = 2.5
-			sprite.modulate = Color(0.9, 0.3, 0.1)
 
-func setup_unit():
-	var multiplier = 1.0 + (stars - 1) * 0.5
-	scale = Vector3(multiplier, multiplier, multiplier)
-	max_health = 100.0 * multiplier
-	current_health = max_health
-	apply_class_stats()
-	attack_damage = attack_damage * multiplier
+# ── Star Upgrade ──────────────────────────────────────────────────────────────
 
-# Apply permanent SkillTree buffs on top of the base+star stats.
-func apply_skill_tree_buffs():
-	attack_damage *= SkillTree.get_damage_multiplier(class_type)
-	var hp_mult := SkillTree.get_hp_multiplier(class_type)
-	max_health *= hp_mult
-	current_health = max_health
-	attack_speed *= SkillTree.get_attack_speed_multiplier(class_type)
-	attack_range *= SkillTree.get_range_multiplier(class_type)
-
-func _on_synergy_updated(synergies: Dictionary):
-	var thresh := SkillTree.get_synergy_threshold()
-	damage_multiplier = 1.3 if synergies[ElementType.FIRE]["count"] >= thresh else 1.0
-	speed_multiplier  = 1.3 if synergies[ElementType.ELECTRIC]["count"] >= thresh else 1.0
-	has_ice_slow      = synergies[ElementType.ICE]["count"] >= thresh
-
-	var earth_active: bool = synergies[ElementType.EARTH]["count"] >= thresh
-	if earth_active and not had_earth_synergy:
-		var new_max = 100.0 * (1.0 + (stars - 1) * 0.5) * SkillTree.get_hp_multiplier(class_type) * 1.3
-		max_health = new_max
-		current_health = min(current_health + 20, max_health)
-	elif not earth_active and had_earth_synergy:
-		var base_max = 100.0 * (1.0 + (stars - 1) * 0.5) * SkillTree.get_hp_multiplier(class_type)
-		max_health = base_max
-		current_health = min(current_health, max_health)
-	had_earth_synergy = earth_active
-
-func upgrade_star():
+func upgrade_star() -> void:
 	if stars < 3:
 		stars += 1
 		setup_unit()
 		apply_skill_tree_buffs()
-		var tween = create_tween()
+		var tween := create_tween()
 		tween.tween_property(self, "scale", scale * 1.5, 0.1)
 		tween.tween_property(self, "scale", scale, 0.1)
 
-func _physics_process(delta):
+
+# ── Synergy ───────────────────────────────────────────────────────────────────
+
+func _on_synergy_updated(synergies: Dictionary) -> void:
+	var thresh: int = SkillTree.get_synergy_threshold()
+
+	# 각 태그별 유닛 수 추출
+	var beast_count:    int = int((synergies.get(Tag.BEAST,    {}) as Dictionary).get("count", 0))
+	var nature_count:   int = int((synergies.get(Tag.NATURE,   {}) as Dictionary).get("count", 0))
+	var chain_count:    int = int((synergies.get(Tag.CHAIN,    {}) as Dictionary).get("count", 0))
+	var poison_count:   int = int((synergies.get(Tag.POISON,   {}) as Dictionary).get("count", 0))
+	var music_count:    int = int((synergies.get(Tag.MUSIC,    {}) as Dictionary).get("count", 0))
+	var guardian_count: int = int((synergies.get(Tag.GUARDIAN, {}) as Dictionary).get("count", 0))
+
+	# BEAST (2+): +25% attack damage for all units
+	damage_multiplier = 1.25 if beast_count >= thresh else 1.0
+
+	# NATURE (2+): attacks apply slow
+	has_nature_slow = nature_count >= thresh
+
+	# CHAIN (2+): chain/pierce hits 1 more target
+	has_chain_synergy = chain_count >= thresh
+
+	# POISON (2+): +50% poison damage
+	poison_damage_mult = 1.5 if poison_count >= thresh else 1.0
+
+	# MUSIC (1+): +30% attack speed for all units
+	speed_multiplier = 1.3 if music_count >= 1 else 1.0
+
+	# GUARDIAN (2+): +30% HP for Guardian-tagged units only
+	var guardian_active: bool = guardian_count >= thresh
+	if Tag.GUARDIAN in tags:
+		if guardian_active and not had_guardian_synergy:
+			var bonus := base_max_health * 0.3
+			max_health = base_max_health + bonus
+			current_health = min(current_health + bonus * 0.5, max_health)
+		elif not guardian_active and had_guardian_synergy:
+			max_health = base_max_health
+			current_health = min(current_health, max_health)
+	had_guardian_synergy = guardian_active
+
+
+# ── Physics / AI Loop ─────────────────────────────────────────────────────────
+
+func _physics_process(delta: float) -> void:
 	if is_dragging:
 		return
 
+	# Support units with no standard attack loop
+	match unit_type:
+		UnitType.SONGBIRD:
+			# Existence triggers MUSIC synergy; no direct action needed
+			return
+		UnitType.DRUM_BEAVER:
+			# Existence triggers MUSIC synergy; also periodic drum AoE slow
+			_special_timer += delta
+			if _special_timer >= 6.0:
+				_special_timer = 0.0
+				_drum_beat_slow()
+			return
+		UnitType.SPORE_MOSS:
+			_special_timer += delta
+			_gold_timer += delta
+			if _special_timer >= 1.5:
+				_special_timer = 0.0
+				_spore_attack()
+			if _gold_timer >= 10.0:
+				_gold_timer = 0.0
+				GameEvents.gold_earned.emit(1)
+			return
+
+	# Bomb Toad: periodic mega explosion in addition to normal attacks
+	if unit_type == UnitType.BOMB_TOAD:
+		_special_timer += delta
+		if _special_timer >= 8.0:
+			_special_timer = 0.0
+			_bomb_mega_blast()
+
+	# Standard attack loop
 	if attack_timer > 0:
 		attack_timer -= delta
 
@@ -233,118 +330,218 @@ func _physics_process(delta):
 	else:
 		target = null
 
+
+func _spore_attack() -> void:
+	var bodies := detection_area.get_overlapping_bodies()
+	var pdmg := attack_damage * damage_multiplier * poison_damage_mult
+	for body in bodies:
+		if not body.is_in_group("Enemy"):
+			continue
+		var e: Node = body if body.has_method("apply_poison") else body.get_parent()
+		if e.has_method("apply_poison"):
+			e.apply_poison(pdmg, 2.0)
+
+
+func _drum_beat_slow() -> void:
+	# 드럼 비버: 6초마다 주변 범위 내 모든 적에게 AoE slow
+	var bodies := detection_area.get_overlapping_bodies()
+	for body in bodies:
+		if not body.is_in_group("Enemy"):
+			continue
+		var e: Node = body if body.has_method("apply_slow") else body.get_parent()
+		if e.has_method("apply_slow"):
+			e.apply_slow(0.45, 2.5)
+
+
+func _bomb_mega_blast() -> void:
+	var bodies := detection_area.get_overlapping_bodies()
+	var mega := attack_damage * damage_multiplier * 3.0
+	for body in bodies:
+		if not body.is_in_group("Enemy"):
+			continue
+		var e: Node = body if body.has_method("take_damage") else body.get_parent()
+		if e.has_method("take_damage"):
+			e.take_damage(mega)
+
+
 func _face_target(delta: float) -> void:
 	var dir := target.global_position - global_position
 	dir.y = 0.0
 	if dir.length_squared() < 0.001:
 		return
-	# atan2(dir.x, dir.z) → +Z축이 타겟을 향하는 각도
-	# 모델 전면이 -Z라면 아래 angle에 PI를 더할 것
 	var target_angle := atan2(dir.x, dir.z)
 	rotation.y = lerp_angle(rotation.y, target_angle, delta * 10.0)
 
-func find_target():
-	var overlapping_bodies = detection_area.get_overlapping_bodies()
-	var closest_dist = 1000.0
-	var new_target = null
-	for body in overlapping_bodies:
-		if body.is_in_group("Enemy"):
-			var dist = global_position.distance_to(body.global_position)
-			if dist < closest_dist:
-				closest_dist = dist
-				new_target = body
-	target = new_target
 
-func perform_attack():
+func find_target() -> void:
+	var bodies := detection_area.get_overlapping_bodies()
+	var closest := 1000.0
+	var best: Node3D = null
+	for body in bodies:
+		if body.is_in_group("Enemy"):
+			var d := global_position.distance_to(body.global_position)
+			if d < closest:
+				closest = d
+				best = body
+	target = best
+
+
+# ── Attack Logic ──────────────────────────────────────────────────────────────
+
+func perform_attack() -> void:
 	if not is_instance_valid(target):
 		return
-
-	var enemy_node = target
+	var enemy_node: Node = target
 	if not target.has_method("take_damage") and target.get_parent().has_method("take_damage"):
 		enemy_node = target.get_parent()
 
 	var final_damage := attack_damage * damage_multiplier
 	attack_count += 1
 
-	match class_type:
-		ClassType.WARRIOR:
-			if enemy_node.has_method("take_damage"):
-				enemy_node.take_damage(final_damage)
-				if has_ice_slow and enemy_node.has_method("apply_slow"):
-					enemy_node.apply_slow(0.5, 2.0)
-			# T2: 광역 강타
-			if SkillTree.is_unlocked("warrior_aoe_strike"):
-				_perform_aoe_strike(enemy_node, final_damage * 0.5)
+	match unit_type:
+		UnitType.VINE_GOLEM:
+			# Melee — always applies slow (unique ability)
+			_melee_hit(enemy_node, final_damage)
+			if enemy_node.has_method("apply_slow"):
+				enemy_node.apply_slow(0.5, 2.0)
 
-		ClassType.ARCHER, ClassType.MAGE, ClassType.GUNNER:
-			if projectile_scene:
-				# T2: 원소 폭발 (mage burst every 10th attack)
-				var burst := 1.0
-				if class_type == ClassType.MAGE and SkillTree.is_unlocked("mage_elemental_burst"):
-					if attack_count % 10 == 0:
-						burst = 2.0
+		UnitType.TORTOISE_KNIGHT:
+			# Melee — no special, but very high HP
+			_melee_hit(enemy_node, final_damage)
+			if has_nature_slow and enemy_node.has_method("apply_slow"):
+				enemy_node.apply_slow(0.5, 2.0)
 
-				# T2: 총잡이 치명타
-				if class_type == ClassType.GUNNER and SkillTree.is_unlocked("gunner_critical"):
-					if randf() < 0.15:
-						burst *= 2.0
+		UnitType.MOLE_SOLDIER:
+			# Ground slam: hits all enemies inside detection area for 75%
+			var bodies := detection_area.get_overlapping_bodies()
+			for body in bodies:
+				if not body.is_in_group("Enemy"):
+					continue
+				var e: Node = body if body.has_method("take_damage") else body.get_parent()
+				if e.has_method("take_damage"):
+					e.take_damage(final_damage * 0.75)
+					if has_nature_slow and e.has_method("apply_slow"):
+						e.apply_slow(0.5, 2.0)
 
-				var proj = projectile_scene.instantiate()
-				get_tree().root.add_child(proj)
-				proj.global_position = global_position + Vector3(0, 0.5, 0)
-				proj.setup(enemy_node, final_damage * burst)
+		UnitType.ROCK_MONKEY:
+			# Ranged throw + 60% AoE splash around target
+			var proj := _spawn_projectile(enemy_node, final_damage)
+			if proj and has_nature_slow:
+				proj.set_meta("apply_slow", true)
+			_aoe_around(enemy_node, final_damage * 0.6, 3.0)
 
-				# Pierce
-				var pierce := SkillTree.get_pierce_count(class_type)
-				if pierce > 0:
-					proj.pierce_count = pierce
+		UnitType.POISON_FROG:
+			# Ranged projectile — always poisons
+			var proj := _spawn_projectile(enemy_node, final_damage)
+			if proj:
+				proj.set_meta("apply_poison", true)
+				proj.set_meta("poison_damage", final_damage * 0.4 * poison_damage_mult)
 
-				# Slow flag
-				if has_ice_slow:
+		UnitType.SEED_FAIRY:
+			# Ranged projectile — strong slow
+			var proj := _spawn_projectile(enemy_node, final_damage)
+			if proj:
+				proj.set_meta("apply_slow", true)
+				proj.set_meta("slow_factor", 0.35)
+				proj.set_meta("slow_duration", 3.5)
+				if SkillTree.is_unlocked("archer_poison_arrow") and randf() < 0.20:
+					proj.set_meta("apply_poison", true)
+					proj.set_meta("poison_damage", final_damage * 0.3 * poison_damage_mult)
+
+		UnitType.LIGHTNING_SQUIRREL:
+			# Ranged — chain lightning (pierce_count = chain targets)
+			var proj := _spawn_projectile(enemy_node, final_damage)
+			if proj:
+				var chain := 1 + (1 if has_chain_synergy else 0)
+				proj.pierce_count = max(proj.pierce_count, chain)
+				if has_nature_slow:
 					proj.set_meta("apply_slow", true)
 
-				# T2: 독화살 (archer)
-				if class_type == ClassType.ARCHER and SkillTree.is_unlocked("archer_poison_arrow"):
-					if randf() < 0.20:
-						proj.set_meta("apply_poison", true)
-						proj.set_meta("poison_damage", final_damage * 0.3)
+		UnitType.FLAME_WOODPECKER:
+			# Ranged — very fast, chain synergy adds pierce
+			var proj := _spawn_projectile(enemy_node, final_damage)
+			if proj:
+				if has_chain_synergy:
+					proj.pierce_count = max(proj.pierce_count, 1)
+				if has_nature_slow:
+					proj.set_meta("apply_slow", true)
 
-				# T2: 포격 지원 (gunner barrage)
-				if class_type == ClassType.GUNNER and SkillTree.is_unlocked("gunner_barrage"):
-					gunner_shot_count += 1
-					if gunner_shot_count % 5 == 0:
-						_perform_barrage()
+		UnitType.SHIELD_SPIDER:
+			# Ranged — heavy web slow + light poison
+			var proj := _spawn_projectile(enemy_node, final_damage)
+			if proj:
+				proj.set_meta("apply_slow", true)
+				proj.set_meta("slow_factor", 0.3)
+				proj.set_meta("slow_duration", 4.0)
+				proj.set_meta("apply_poison", true)
+				proj.set_meta("poison_damage", final_damage * 0.2 * poison_damage_mult)
+
+		UnitType.BOMB_TOAD:
+			# Ranged + 70% AoE blast around target
+			var proj := _spawn_projectile(enemy_node, final_damage)
+			if proj and has_nature_slow:
+				proj.set_meta("apply_slow", true)
+			_aoe_around(enemy_node, final_damage * 0.7, 3.0)
+
+		UnitType.THORN_HEDGEHOG:
+			# Melee + thorn counter-hit: deals 40% bonus to all enemies in melee range
+			_melee_hit(enemy_node, final_damage)
+			_aoe_around(enemy_node, final_damage * 0.4, 2.5)
+			if has_nature_slow and enemy_node.has_method("apply_slow"):
+				enemy_node.apply_slow(0.4, 1.5)
+
+		UnitType.THUNDER_MOTH:
+			# Ranged chain — pierce_count=2, NATURE synergy adds slow
+			var proj := _spawn_projectile(enemy_node, final_damage)
+			if proj:
+				var chain := 2 + (1 if has_chain_synergy else 0)
+				proj.pierce_count = max(proj.pierce_count, chain)
+				if has_nature_slow:
+					proj.set_meta("apply_slow", true)
 
 	attack_timer = 1.0 / (attack_speed * speed_multiplier)
 
-# Warrior AoE: hits one nearby enemy (not the main target) for reduced damage.
-func _perform_aoe_strike(main_target: Node3D, aoe_damage: float) -> void:
-	var bodies := detection_area.get_overlapping_bodies()
-	for body in bodies:
-		if not body.is_in_group("Enemy"):
-			continue
-		var body_node := body if body.has_method("take_damage") else body.get_parent()
-		if body_node == main_target:
-			continue
-		if body_node.has_method("take_damage"):
-			body_node.take_damage(aoe_damage)
-			return  # Only one additional target
 
-# Gunner barrage: AoE hit on all enemies inside detection range.
-func _perform_barrage() -> void:
-	var bodies := detection_area.get_overlapping_bodies()
-	for body in bodies:
-		if not body.is_in_group("Enemy"):
-			continue
-		var body_node := body if body.has_method("take_damage") else body.get_parent()
-		if body_node.has_method("take_damage"):
-			body_node.take_damage(attack_damage * 0.5 * damage_multiplier)
+func _melee_hit(enemy_node: Node3D, dmg: float) -> void:
+	if is_instance_valid(enemy_node) and enemy_node.has_method("take_damage"):
+		enemy_node.take_damage(dmg)
 
-func take_damage(amount: float):
+
+func _spawn_projectile(enemy_node: Node3D, dmg: float) -> Node3D:
+	if not projectile_scene:
+		return null
+	var proj := projectile_scene.instantiate()
+	get_tree().root.add_child(proj)
+	proj.global_position = global_position + Vector3(0, 0.5, 0)
+	proj.setup(enemy_node, dmg)
+	# Apply SkillTree pierce for compatible class
+	var pierce := SkillTree.get_pierce_count(CLASS_COMPAT.get(int(unit_type), 0))
+	if pierce > 0:
+		proj.pierce_count = pierce
+	return proj
+
+
+func _aoe_around(center: Node3D, dmg: float, radius: float) -> void:
+	var all_enemies := get_tree().get_nodes_in_group("Enemy")
+	for e_body in all_enemies:
+		if not is_instance_valid(e_body):
+			continue
+		var e: Node = e_body if e_body.has_method("take_damage") else e_body.get_parent()
+		if e == center:
+			continue
+		if center.global_position.distance_to(e_body.global_position) <= radius:
+			if e.has_method("take_damage"):
+				e.take_damage(dmg)
+
+
+# ── Health / Death ────────────────────────────────────────────────────────────
+
+func take_damage(amount: float) -> void:
 	current_health -= amount
 	if current_health <= 0:
 		die()
 
-func die():
+
+func die() -> void:
 	queue_free()
 	get_tree().process_frame.connect(func(): UnitManager.update_synergies(), CONNECT_ONE_SHOT)

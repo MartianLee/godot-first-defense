@@ -1,6 +1,8 @@
 extends PathFollow3D
 class_name Enemy
 
+enum EnemyVariant { NORMAL, RUNNER, ARMORED, HEALER, SPLITTER, BOSS }
+
 # --- Exported Variables ---
 @export_group("Base Stats")
 @export var enemy_name: String = "Dark Soldier"
@@ -18,13 +20,22 @@ var current_health: float
 var slow_timer: float = 0.0
 var base_speed: float = 4.0
 
+# --- Variant ---
+var variant: int = EnemyVariant.NORMAL
+var damage_resistance: float = 1.0   # 1.0 = full damage, 0.5 = 50% damage taken
+
+# --- Healer State ---
+const HEAL_RADIUS: float = 3.5
+const HEAL_PCT_PER_SEC: float = 0.04
+var heal_tick_acc: float = 0.0
+
 # --- Nodes ---
 @onready var model: Node3D = $CharacterBody3D/Model
 @onready var health_bar_sprite: Sprite3D = $CharacterBody3D/HealthBarSprite
 @onready var progress_bar: ProgressBar = $CharacterBody3D/HealthBarViewport/ProgressBar
 
-var anim_player: AnimationPlayer = null
 var meshes: Array[MeshInstance3D] = []
+var _natural_colors: Array[Color] = []
 var health_hide_timer: SceneTreeTimer = null
 
 # --- Poison State ---
@@ -39,53 +50,44 @@ func _ready():
 	base_speed = speed
 	add_to_group("Enemy")
 	health_bar_sprite.hide()
+	# Hide the GLB placeholder until the procedural mesh is built next frame
+	if is_instance_valid(model):
+		model.hide()
+	call_deferred("_setup_model")
 
-	# Find animation player and meshes in the model
+func _setup_model() -> void:
 	if not is_instance_valid(model):
 		return
 	model.position.y = model_y_offset
-	anim_player = model.find_child("AnimationPlayer", true, false)
+	# Remove GLB content and replace with procedural mesh for this variant
+	for child in model.get_children():
+		child.free()
+	var mesh_root := EnemyMeshBuilder.build(variant)
+	model.add_child(mesh_root)
+	model.show()
+	# Discover all MeshInstance3D nodes and store their original colors
+	meshes.clear()
 	_find_meshes(model)
-	_fix_material_transparency()
-
-	# Play run/walk animation if available
-	if anim_player:
-		var anim_name = ""
-		if anim_player.has_animation("run"):
-			anim_name = "run"
-		elif anim_player.has_animation("walk"):
-			anim_name = "walk"
-		elif anim_player.get_animation_list().size() > 0:
-			anim_name = anim_player.get_animation_list()[0]
-
-		if anim_name != "":
-			var anim = anim_player.get_animation(anim_name)
-			anim.loop_mode = Animation.LOOP_LINEAR # Force looping
-			anim_player.play(anim_name)
+	_store_natural_colors()
 
 func _find_meshes(node: Node):
 	if node is MeshInstance3D:
-		meshes.append(node)
+		meshes.append(node as MeshInstance3D)
 	for child in node.get_children():
 		_find_meshes(child)
 
-func _fix_material_transparency():
+func _store_natural_colors() -> void:
+	_natural_colors.clear()
 	for mesh in meshes:
-		if not mesh.mesh:
-			continue
-		for i in range(mesh.mesh.get_surface_count()):
-			var mat: Material = mesh.get_surface_override_material(i)
-			if not mat:
-				mat = mesh.mesh.surface_get_material(i)
-			if not mat:
-				continue
-			mat = mat.duplicate()
-			mesh.set_surface_override_material(i, mat)
-			if mat is StandardMaterial3D:
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-				var c: Color = mat.albedo_color
-				c.a = 1.0
-				mat.albedo_color = c
+		var mat := mesh.material_override as StandardMaterial3D
+		_natural_colors.append(mat.albedo_color if mat else Color.WHITE)
+
+func _restore_natural_colors() -> void:
+	for i: int in meshes.size():
+		if i < _natural_colors.size():
+			var mat := meshes[i].material_override as StandardMaterial3D
+			if mat:
+				mat.albedo_color = _natural_colors[i]
 
 func apply_slow(factor: float, duration: float):
 	slow_timer = duration
@@ -99,12 +101,17 @@ func apply_poison(dps: float, duration: float):
 
 func _set_model_tint(color: Color):
 	for mesh in meshes:
+		# Procedural meshes (EnemyMeshBuilder) use material_override
+		if mesh.material_override is StandardMaterial3D:
+			(mesh.material_override as StandardMaterial3D).albedo_color = color
+			continue
+		# GLB meshes use per-surface overrides
 		for i in range(mesh.get_surface_override_material_count()):
 			var mat = mesh.get_surface_override_material(i)
 			if not mat:
-				mat = mesh.mesh.surface_get_material(i).duplicate()
-				mesh.set_surface_override_material(i, mat)
-			
+				if mesh.mesh and mesh.mesh.surface_get_material(i):
+					mat = mesh.mesh.surface_get_material(i).duplicate()
+					mesh.set_surface_override_material(i, mat)
 			if mat is StandardMaterial3D:
 				mat.albedo_color = color
 
@@ -114,7 +121,7 @@ func _process(delta):
 		slow_timer -= delta
 		if slow_timer <= 0:
 			speed = base_speed
-			_set_model_tint(Color.WHITE) # Normal
+			_restore_natural_colors()
 
 	# Handle poison tick
 	if poison_timer > 0:
@@ -125,6 +132,13 @@ func _process(delta):
 			take_damage(poison_dps)
 		if poison_timer <= 0:
 			poison_dps = 0.0
+
+	# Healer: periodically heal nearby enemies
+	if variant == EnemyVariant.HEALER and not is_dead:
+		heal_tick_acc += delta
+		if heal_tick_acc >= 1.0:
+			heal_tick_acc -= 1.0
+			_heal_nearby_enemies()
 
 	# Move along the path
 	progress += speed * delta
@@ -138,7 +152,7 @@ func _process(delta):
 func take_damage(amount: float):
 	if is_dead:
 		return
-	current_health -= amount
+	current_health -= amount * damage_resistance
 	
 	# Update Health Bar
 	progress_bar.value = (current_health / max_health) * 100.0
@@ -149,9 +163,12 @@ func take_damage(amount: float):
 	
 	# Visual feedback: Flash
 	_set_model_tint(Color.RED)
-	get_tree().create_timer(0.1).timeout.connect(func(): 
+	get_tree().create_timer(0.1).timeout.connect(func():
 		if is_instance_valid(self):
-			_set_model_tint(Color(0.5, 0.7, 1.0) if slow_timer > 0 else Color.WHITE)
+			if slow_timer > 0:
+				_set_model_tint(Color(0.5, 0.7, 1.0))
+			else:
+				_restore_natural_colors()
 	)
 	
 	if hit_effect_scene:
@@ -181,10 +198,24 @@ func reach_base():
 
 func die():
 	is_dead = true
+	if variant == EnemyVariant.SPLITTER:
+		GameEvents.enemy_split.emit(get_parent() as Node3D, progress)
 	_spawn_gold_popup()
 	GameEvents.gold_earned.emit(gold_reward)
 	GameEvents.enemy_defeated.emit()
 	queue_free()
+
+func _heal_nearby_enemies() -> void:
+	for e: Node in get_tree().get_nodes_in_group("Enemy"):
+		if e == self or not is_instance_valid(e):
+			continue
+		var enemy: Enemy = e as Enemy
+		if enemy == null or enemy.is_dead:
+			continue
+		if global_position.distance_to(enemy.global_position) <= HEAL_RADIUS:
+			var heal_amount: float = enemy.max_health * HEAL_PCT_PER_SEC
+			enemy.current_health = min(enemy.current_health + heal_amount, enemy.max_health)
+			enemy.progress_bar.value = (enemy.current_health / enemy.max_health) * 100.0
 
 func _spawn_gold_popup() -> void:
 	var label := Label3D.new()

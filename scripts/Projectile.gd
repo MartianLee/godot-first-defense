@@ -41,7 +41,9 @@ func impact(hit_target: Node3D) -> void:
 			enemy_node.take_damage(damage)
 
 			if has_meta("apply_slow") and enemy_node.has_method("apply_slow"):
-				enemy_node.apply_slow(0.5, 2.0)
+				var factor := get_meta("slow_factor", 0.5) as float
+				var duration := get_meta("slow_duration", 2.0) as float
+				enemy_node.apply_slow(factor, duration)
 
 			if has_meta("apply_poison") and enemy_node.has_method("apply_poison"):
 				var pdmg: float = get_meta("poison_damage", damage * 0.3)
