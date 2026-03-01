@@ -52,6 +52,11 @@ var enemy_counter_label: Label = null
 var base_level_label: Label = null
 var level_up_btn: Button = null
 
+# 맵 이름 / 스테이지 전환
+var map_name_label: Label = null
+var stage_overlay: ColorRect = null
+var stage_banner_label: Label = null
+
 # BGM
 var _bgm_battle: AudioStreamPlayer = null
 var _bgm_boss: AudioStreamPlayer = null
@@ -73,6 +78,8 @@ func _ready():
 	GameEvents.base_level_changed.connect(_on_base_level_changed)
 	GameEvents.wave_finished.connect(_on_wave_finished_bgm)
 	GameEvents.wave_enemy_count_changed.connect(_on_wave_enemy_count_changed)
+	GameEvents.stage_changing.connect(_on_stage_changing)
+	GameEvents.stage_changed.connect(_on_stage_changed)
 
 	game_over_panel.hide()
 	unit_info_panel.hide()
@@ -89,6 +96,8 @@ func _ready():
 	_build_base_level_ui()
 	_build_enemy_counter()
 	_build_bgm_players()
+	_build_map_name_label()
+	_build_stage_overlay()
 	_apply_safe_area()
 
 func _build_run_result_ui():
@@ -346,7 +355,7 @@ func _build_intro_panel() -> void:
 	# 타이틀
 	var title := Label.new()
 	title.text = "⚔  요새를 지켜라!"
-	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
@@ -356,7 +365,7 @@ func _build_intro_panel() -> void:
 	# 안내 문구 (웨이브 1 전용)
 	intro_instruction_label = Label.new()
 	intro_instruction_label.text = "상점에서 유닛을 구매한 뒤\n적의 경로 옆 땅에 배치하세요"
-	intro_instruction_label.add_theme_font_size_override("font_size", 15)
+	intro_instruction_label.add_theme_font_size_override("font_size", 18)
 	intro_instruction_label.add_theme_color_override("font_color", Color(0.82, 0.9, 1.0))
 	intro_instruction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	intro_instruction_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -365,14 +374,14 @@ func _build_intro_panel() -> void:
 	# 경고
 	var warn := Label.new()
 	warn.text = "⚠  적군 접근 중..."
-	warn.add_theme_font_size_override("font_size", 14)
+	warn.add_theme_font_size_override("font_size", 16)
 	warn.add_theme_color_override("font_color", Color(1.0, 0.42, 0.32))
 	warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(warn)
 
 	# 웨이브 유형 힌트 (특수 웨이브 시만 표시)
 	intro_hint_label = Label.new()
-	intro_hint_label.add_theme_font_size_override("font_size", 13)
+	intro_hint_label.add_theme_font_size_override("font_size", 15)
 	intro_hint_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.6))
 	intro_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	intro_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -382,7 +391,7 @@ func _build_intro_panel() -> void:
 	# 카운트다운
 	intro_countdown_label = Label.new()
 	intro_countdown_label.text = "침략까지  -- 초"
-	intro_countdown_label.add_theme_font_size_override("font_size", 22)
+	intro_countdown_label.add_theme_font_size_override("font_size", 26)
 	intro_countdown_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.45))
 	intro_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(intro_countdown_label)
@@ -390,8 +399,8 @@ func _build_intro_panel() -> void:
 	# 스킵 버튼
 	var skip_btn := Button.new()
 	skip_btn.text = "준비 완료!"
-	skip_btn.custom_minimum_size = Vector2(0, 40)
-	skip_btn.add_theme_font_size_override("font_size", 16)
+	skip_btn.custom_minimum_size = Vector2(0, 50)
+	skip_btn.add_theme_font_size_override("font_size", 18)
 	skip_btn.pressed.connect(_on_intro_skip_pressed)
 	vbox.add_child(skip_btn)
 
@@ -410,13 +419,13 @@ func _build_mini_pill() -> void:
 	style.set_corner_radius_all(20)
 	mini_pill.add_theme_stylebox_override("panel", style)
 
-	# 화면 상단 중앙
+	# 상단 중앙의 오른쪽 절반 (map_name_label과 겹치지 않도록)
 	mini_pill.anchor_left   = 0.5
 	mini_pill.anchor_right  = 0.5
 	mini_pill.anchor_top    = 0.0
 	mini_pill.anchor_bottom = 0.0
-	mini_pill.offset_left   = -100.0
-	mini_pill.offset_right  =  100.0
+	mini_pill.offset_left   =  10.0
+	mini_pill.offset_right  =  200.0
 	mini_pill.offset_top    =  8.0
 	mini_pill.offset_bottom =  52.0
 
@@ -434,18 +443,18 @@ func _build_mini_pill() -> void:
 
 	mini_pill_countdown = Label.new()
 	mini_pill_countdown.text = "⏱  --초"
-	mini_pill_countdown.add_theme_font_size_override("font_size", 15)
+	mini_pill_countdown.add_theme_font_size_override("font_size", 17)
 	mini_pill_countdown.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	hbox.add_child(mini_pill_countdown)
 
 	var sep := VSeparator.new()
-	sep.custom_minimum_size = Vector2(1, 18)
+	sep.custom_minimum_size = Vector2(1, 20)
 	hbox.add_child(sep)
 
 	var skip_btn := Button.new()
 	skip_btn.text = "완료"
 	skip_btn.flat = true
-	skip_btn.add_theme_font_size_override("font_size", 14)
+	skip_btn.add_theme_font_size_override("font_size", 16)
 	skip_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
 	skip_btn.pressed.connect(_on_intro_skip_pressed)
 	hbox.add_child(skip_btn)
@@ -490,13 +499,13 @@ func _build_enemy_counter() -> void:
 	style.set_corner_radius_all(18)
 	enemy_counter_pill.add_theme_stylebox_override("panel", style)
 
-	# 상단 중앙 배치 (mini_pill보다 약간 오른쪽으로 밀어 겹치지 않도록)
+	# 상단 중앙의 오른쪽 절반 (mini_pill과 같은 위치, 전투 중에만 표시)
 	enemy_counter_pill.anchor_left   = 0.5
 	enemy_counter_pill.anchor_right  = 0.5
 	enemy_counter_pill.anchor_top    = 0.0
 	enemy_counter_pill.anchor_bottom = 0.0
 	enemy_counter_pill.offset_left   =  10.0
-	enemy_counter_pill.offset_right  =  190.0
+	enemy_counter_pill.offset_right  =  200.0
 	enemy_counter_pill.offset_top    =  8.0
 	enemy_counter_pill.offset_bottom =  52.0
 
@@ -509,7 +518,7 @@ func _build_enemy_counter() -> void:
 
 	enemy_counter_label = Label.new()
 	enemy_counter_label.text = "🐛  0 / 0"
-	enemy_counter_label.add_theme_font_size_override("font_size", 15)
+	enemy_counter_label.add_theme_font_size_override("font_size", 17)
 	enemy_counter_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.55))
 	enemy_counter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	margin.add_child(enemy_counter_label)
@@ -540,7 +549,7 @@ func _build_wave_banner() -> void:
 	wave_banner_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wave_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wave_banner_label.vertical_alignment   = VERTICAL_ALIGNMENT_CENTER
-	wave_banner_label.add_theme_font_size_override("font_size", 34)
+	wave_banner_label.add_theme_font_size_override("font_size", 38)
 	wave_banner_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.3))
 	wave_banner_panel.add_child(wave_banner_label)
 
@@ -572,7 +581,7 @@ func _on_restart_button_pressed():
 func _build_no_gold_toast() -> void:
 	no_gold_toast = Label.new()
 	no_gold_toast.text = "💰 Gold 부족!"
-	no_gold_toast.add_theme_font_size_override("font_size", 18)
+	no_gold_toast.add_theme_font_size_override("font_size", 21)
 	no_gold_toast.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35))
 	no_gold_toast.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	no_gold_toast.add_theme_constant_override("shadow_offset_x", 1)
@@ -620,14 +629,14 @@ func _build_base_level_ui() -> void:
 	container.anchor_bottom = 1.0
 	container.offset_left   = -155.0
 	container.offset_right  = -8.0
-	container.offset_top    = -220.0
+	container.offset_top    = -180.0
 	container.offset_bottom = -160.0
 	container.add_theme_constant_override("separation", 4)
 	control.add_child(container)
 
 	base_level_label = Label.new()
 	base_level_label.text = "🏰 기지  Lv.1"
-	base_level_label.add_theme_font_size_override("font_size", 14)
+	base_level_label.add_theme_font_size_override("font_size", 17)
 	base_level_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.5))
 	base_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	base_level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -635,8 +644,8 @@ func _build_base_level_ui() -> void:
 
 	level_up_btn = Button.new()
 	level_up_btn.text = "레벨업  [10G]"
-	level_up_btn.add_theme_font_size_override("font_size", 13)
-	level_up_btn.custom_minimum_size = Vector2(0, 36)
+	level_up_btn.add_theme_font_size_override("font_size", 15)
+	level_up_btn.custom_minimum_size = Vector2(0, 46)
 	level_up_btn.pressed.connect(_on_level_up_pressed)
 	container.add_child(level_up_btn)
 
@@ -786,3 +795,64 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			# 전투 중 뒤로가기 — 무시 (게임오버 패널에서는 로비 버튼으로 이동)
 			pass
+
+# ── 맵 이름 라벨 (상단 바 중앙) ────────────────────────────────────────────────
+func _build_map_name_label() -> void:
+	map_name_label = Label.new()
+	map_name_label.anchor_left   = 0.5
+	map_name_label.anchor_right  = 0.5
+	map_name_label.anchor_top    = 0.0
+	map_name_label.anchor_bottom = 0.0
+	map_name_label.offset_left   = -260.0
+	map_name_label.offset_right  =  -10.0
+	map_name_label.offset_top    =  10.0
+	map_name_label.offset_bottom =  54.0
+	map_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	map_name_label.vertical_alignment   = VERTICAL_ALIGNMENT_CENTER
+	map_name_label.add_theme_font_size_override("font_size", 20)
+	map_name_label.add_theme_color_override("font_color", Color(0.82, 1.0, 0.72))
+	map_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_name_label.text = "🌿  초원"
+	control.add_child(map_name_label)
+
+# ── 스테이지 전환 오버레이 ──────────────────────────────────────────────────────
+func _build_stage_overlay() -> void:
+	# 전체화면 검정 페이드
+	stage_overlay = ColorRect.new()
+	stage_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stage_overlay.color = Color(0.0, 0.0, 0.0, 0.0)
+	stage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	control.add_child(stage_overlay)
+
+	# 스테이지 이름 배너 (전환 중 표시)
+	stage_banner_label = Label.new()
+	stage_banner_label.anchor_left   = 0.5
+	stage_banner_label.anchor_right  = 0.5
+	stage_banner_label.anchor_top    = 0.5
+	stage_banner_label.anchor_bottom = 0.5
+	stage_banner_label.offset_left   = -220.0
+	stage_banner_label.offset_right  =  220.0
+	stage_banner_label.offset_top    = -36.0
+	stage_banner_label.offset_bottom =  36.0
+	stage_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stage_banner_label.vertical_alignment   = VERTICAL_ALIGNMENT_CENTER
+	stage_banner_label.add_theme_font_size_override("font_size", 34)
+	stage_banner_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.65))
+	stage_banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_banner_label.modulate.a = 0.0
+	control.add_child(stage_banner_label)
+
+func _on_stage_changing(stage_idx: int, stage_name: String, stage_icon: String) -> void:
+	stage_banner_label.text = "%s  %s" % [stage_icon, stage_name]
+	var t := create_tween()
+	t.tween_property(stage_overlay, "color:a", 0.92, 0.35)
+	t.parallel().tween_property(stage_banner_label, "modulate:a", 1.0, 0.30)
+
+func _on_stage_changed(stage_idx: int, stage_name: String, stage_icon: String) -> void:
+	if map_name_label:
+		map_name_label.text = "%s  %s" % [stage_icon, stage_name]
+	# 잠깐 배너 노출 후 페이드아웃
+	var t := create_tween()
+	t.tween_interval(0.20)
+	t.tween_property(stage_overlay, "color:a", 0.0, 0.40)
+	t.parallel().tween_property(stage_banner_label, "modulate:a", 0.0, 0.25)

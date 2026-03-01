@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" uid="uid://c1ryj75ch3usp" path="res://scenes/Tree.tscn" id="9_tree_scene"]
 [ext_resource type="PackedScene" uid="uid://c2ryj75ch3usq" path="res://scenes/Rock.tscn" id="10_rock_scene"]
 [ext_resource type="Script" uid="uid://i4y1el3ovkxu" path="res://scripts/CameraController.gd" id="11_cam_script"]
+[ext_resource type="Script" uid="uid://cmap1mgr1a2b3" path="res://scripts/MapManager.gd" id="12_map_script"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.384, 0.455, 0.549, 1)
@@ -86,26 +87,26 @@ grow_vertical = 2
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 58.0
+offset_bottom = 64.0
 grow_horizontal = 2
 color = Color(0.06, 0.06, 0.1, 0.9)
 
 [node name="HealthLabel" type="Label" parent="HUD/Control" unique_id=585272930]
 layout_mode = 0
 offset_left = 16.0
-offset_top = 13.0
-offset_right = 185.0
-offset_bottom = 46.0
-theme_override_font_sizes/font_size = 20
+offset_top = 10.0
+offset_right = 200.0
+offset_bottom = 48.0
+theme_override_font_sizes/font_size = 24
 text = "HP: 20 / 20"
 
 [node name="GoldLabel" type="Label" parent="HUD/Control" unique_id=1280582033]
 layout_mode = 0
-offset_left = 200.0
-offset_top = 13.0
-offset_right = 340.0
-offset_bottom = 46.0
-theme_override_font_sizes/font_size = 20
+offset_left = 210.0
+offset_top = 10.0
+offset_right = 370.0
+offset_bottom = 48.0
+theme_override_font_sizes/font_size = 24
 text = "💰 50"
 
 [node name="WaveLabel" type="Label" parent="HUD/Control" unique_id=311977612]
@@ -113,12 +114,12 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -330.0
-offset_top = 13.0
-offset_right = -175.0
-offset_bottom = 46.0
+offset_left = -340.0
+offset_top = 10.0
+offset_right = -170.0
+offset_bottom = 48.0
 grow_horizontal = 0
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 26
 text = "Wave: 1"
 horizontal_alignment = 2
 
@@ -128,8 +129,8 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 12.0
-offset_top = -216.0
-offset_right = 196.0
+offset_top = -236.0
+offset_right = 208.0
 offset_bottom = -12.0
 grow_vertical = 0
 color = Color(0.05, 0.1, 0.05, 0.88)
@@ -139,12 +140,12 @@ layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 12.0
-offset_top = -216.0
-offset_right = 226.0
-offset_bottom = -12.0
+offset_left = 20.0
+offset_top = -228.0
+offset_right = 200.0
+offset_bottom = -20.0
 grow_vertical = 0
-theme_override_font_sizes/normal_font_size = 14
+theme_override_font_sizes/normal_font_size = 16
 bbcode_enabled = true
 scroll_active = false
 
@@ -162,9 +163,9 @@ grow_vertical = 2
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 40.0
+offset_bottom = 44.0
 grow_horizontal = 2
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "Unit Name"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -175,12 +176,12 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 15.0
-offset_top = 50.0
+offset_top = 52.0
 offset_right = -15.0
 offset_bottom = -15.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 17
 text = "Class: X
 Element: Y
 HP: 100/100
@@ -230,29 +231,35 @@ grow_vertical = 2
 theme_override_constants/separation = 8
 
 [node name="RerollButton" type="Button" parent="HUD/Control/ShopUI" unique_id=1082647979]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
+theme_override_font_sizes/font_size = 16
 text = "Reroll (5G)"
 
 [node name="Slot1" type="Button" parent="HUD/Control/ShopUI" unique_id=1163307882]
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
+theme_override_font_sizes/font_size = 15
 
 [node name="Slot2" type="Button" parent="HUD/Control/ShopUI" unique_id=1252376080]
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
+theme_override_font_sizes/font_size = 15
 
 [node name="Slot3" type="Button" parent="HUD/Control/ShopUI" unique_id=822377204]
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
+theme_override_font_sizes/font_size = 15
 
 [node name="Slot4" type="Button" parent="HUD/Control/ShopUI" unique_id=1601946772]
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
+theme_override_font_sizes/font_size = 15
 
 [node name="Slot5" type="Button" parent="HUD/Control/ShopUI" unique_id=966990432]
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
+theme_override_font_sizes/font_size = 15
 
 [node name="StartScreen" type="Panel" parent="HUD/Control" unique_id=362993539]
 layout_mode = 1
@@ -353,6 +360,9 @@ offset_bottom = 46.0
 grow_horizontal = 2
 grow_vertical = 2
 text = "TRY AGAIN"
+
+[node name="MapManager" type="Node" parent="." unique_id=748291036]
+script = ExtResource("12_map_script")
 
 [node name="Map" type="Node3D" parent="." unique_id=635190561]
 

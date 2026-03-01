@@ -148,8 +148,8 @@ func start_wave():
 
 func spawn_next_enemy():
 	if enemies_to_spawn > 0:
-		spawn_enemy()
 		enemies_to_spawn -= 1
+		spawn_enemy()
 
 		var interval: float = max(0.30, 0.80 - current_wave * 0.022)
 		interval *= _wave_interval_mult

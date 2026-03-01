@@ -37,3 +37,7 @@ signal enemy_defeated                                                    # 적 1
 signal run_ended(waves_survived: int, enemies_killed: int, essence_earned: int)
 signal essence_changed(current: int)
 signal base_healed(amount: int)                                          # 오두막 재생 스킬 효과
+
+# --- Map Stage ---
+signal stage_changing(stage_index: int, stage_name: String, stage_icon: String)  # 전환 시작 (페이드 아웃)
+signal stage_changed(stage_index: int, stage_name: String, stage_icon: String)   # 전환 완료 (페이드 인)
