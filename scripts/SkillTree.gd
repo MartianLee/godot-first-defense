@@ -2,7 +2,8 @@ extends Node
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SkillTree — Autoload singleton for permanent meta-progression.
-# Loaded before any scene. All run instances read buffs from here.
+# Tag-based (NATURE/GUARDIAN/POISON/CHAIN/MUSIC/BEAST) + Global.
+# Infinite-growth skills use "infinite: true" with exponential cost scaling.
 # ─────────────────────────────────────────────────────────────────────────────
 
 const SAVE_PATH := "user://meta_progress.cfg"
@@ -16,177 +17,160 @@ var run_history: Array = []        # last 10 runs [{wave, kills, essence, date}]
 var seen_relics: Array = []        # relic_id strings discovered across all runs
 
 # ─── Node Definitions ─────────────────────────────────────────────────────────
-# Fields: name, desc, max_level, costs (Array), prereqs (Array[String]),
-#         prereq_count (int — how many prereqs must be >= 1), tier, category
+# Infinite skills: "infinite": true, "base_cost": int, "cost_growth": float
+#   cost(level) = int(base_cost * pow(cost_growth, level))   ← 0-indexed level
+# Finite skills:  "max_level": int, "costs": [int, ...]
 const SKILL_NODES: Dictionary = {
-	# ── Global Tier 1 ───────────────────────────────────────────────────────
-	"global_warrior_training": {
-		"name": "전사 훈련",
-		"desc": "모든 유닛 공격력\n+5% / +10% / +15%",
-		"max_level": 3, "costs": [80, 160, 250],
+	# ── Global ───────────────────────────────────────────────────────────────
+	"all_atk": {
+		"name": "전투 단련",
+		"desc": "모든 유닛 공격력 +5%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 80, "cost_growth": 1.40,
 		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "global",
 	},
-	"global_forest_protection": {
-		"name": "숲의 가호",
-		"desc": "모든 유닛 최대 HP\n+10% / +20% / +30%",
-		"max_level": 3, "costs": [80, 160, 250],
+	"all_hp": {
+		"name": "빠른 손놀림",
+		"desc": "모든 유닛 공격속도 +5%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 80, "cost_growth": 1.40,
 		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "global",
 	},
-	"global_cabin_health": {
-		"name": "생명의 오두막",
-		"desc": "오두막 최대 HP\n+3 / +6 / +10",
-		"max_level": 3, "costs": [80, 160, 250],
+	"start_gold": {
+		"name": "풍요의 씨앗",
+		"desc": "런 시작 골드 +10/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.45,
 		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "global",
 	},
-	# ── Global Tier 2 ───────────────────────────────────────────────────────
-	"global_ambush": {
-		"name": "전략적 매복",
-		"desc": "런 시작 시 추가 골드\n+15 / +30 / +50",
-		"max_level": 3, "costs": [200, 320, 480],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 2, "category": "global",
+	"base_max_hp": {
+		"name": "오두막 증축",
+		"desc": "오두막 최대 HP +1/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 120, "cost_growth": 1.50,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "global",
 	},
-	"global_golden_forest": {
+	"extra_gold": {
 		"name": "황금 숲",
-		"desc": "적 처치 시\n골드 +1 추가 획득",
+		"desc": "적 처치 시 골드 +1 추가",
 		"max_level": 1, "costs": [300],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 2, "category": "global",
+		"prereqs": ["all_atk", "all_hp"], "prereq_count": 1, "tier": 2, "category": "global",
 	},
-	"global_emergency_supply": {
-		"name": "응급 보급",
-		"desc": "런 시작 시\n무작위 1성 유닛 1기 무료",
-		"max_level": 1, "costs": [400],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 2, "category": "global",
-	},
-	# ── Global Tier 3 ───────────────────────────────────────────────────────
-	"global_cabin_regen": {
+	"cabin_regen": {
 		"name": "오두막 재생",
-		"desc": "웨이브 클리어 시\n오두막 HP 1 회복",
-		"max_level": 1, "costs": [600],
-		"prereqs": ["global_ambush", "global_golden_forest", "global_emergency_supply"],
-		"prereq_count": 1, "tier": 3, "category": "global",
+		"desc": "웨이브 클리어 시\n오두막 HP +1 회복",
+		"max_level": 1, "costs": [500],
+		"prereqs": ["base_max_hp"], "prereq_count": 1, "tier": 2, "category": "global",
 	},
-	"global_elemental_link": {
+	# ── Nature (자연 태그) ────────────────────────────────────────────────────
+	"nature_hp": {
+		"name": "자연의 민첩",
+		"desc": "자연 유닛 공격속도 +6%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "nature",
+	},
+	"nature_atk": {
+		"name": "가시 공격",
+		"desc": "자연 유닛 공격력 +7%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "nature",
+	},
+	"nature_slow": {
+		"name": "얽매는 덩굴",
+		"desc": "자연 유닛 슬로우 강화\n(50% → 70% 감속)",
+		"max_level": 1, "costs": [250],
+		"prereqs": ["nature_hp", "nature_atk"], "prereq_count": 1, "tier": 2, "category": "nature",
+	},
+	# ── Guardian (수호 태그) ──────────────────────────────────────────────────
+	"guardian_hp": {
+		"name": "강철 맹세",
+		"desc": "수호 유닛 공격력 +10%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "guardian",
+	},
+	"guardian_atk": {
+		"name": "방패 강타",
+		"desc": "수호 유닛 공격력 +6%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "guardian",
+	},
+	"guardian_thorns": {
+		"name": "가시 역습",
+		"desc": "수호 유닛 공격 시 주변 적에게\n30% 추가 광역 피해",
+		"max_level": 1, "costs": [350],
+		"prereqs": ["guardian_hp"], "prereq_count": 1, "tier": 2, "category": "guardian",
+	},
+	# ── Poison (독 태그) ──────────────────────────────────────────────────────
+	"poison_atk": {
+		"name": "독의 정수",
+		"desc": "독 유닛 공격력 +8%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "poison",
+	},
+	"poison_speed": {
+		"name": "맹독 속사",
+		"desc": "독 유닛 공격 속도 +6%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "poison",
+	},
+	"poison_dot": {
+		"name": "지속 독",
+		"desc": "독 유닛 공격에 20% 확률로\n독 부여",
+		"max_level": 1, "costs": [300],
+		"prereqs": ["poison_atk"], "prereq_count": 1, "tier": 2, "category": "poison",
+	},
+	# ── Chain (연쇄 태그) ─────────────────────────────────────────────────────
+	"chain_speed": {
+		"name": "전격 연타",
+		"desc": "연쇄 유닛 공격 속도 +8%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "chain",
+	},
+	"chain_atk": {
+		"name": "연쇄 충전",
+		"desc": "연쇄 유닛 공격력 +8%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "chain",
+	},
+	"chain_pierce": {
+		"name": "관통 사격",
+		"desc": "연쇄 유닛 투사체가\n적 1명 추가 관통",
+		"max_level": 1, "costs": [350],
+		"prereqs": ["chain_speed", "chain_atk"], "prereq_count": 1, "tier": 2, "category": "chain",
+	},
+	# ── Music (음악 태그) ─────────────────────────────────────────────────────
+	"music_power": {
+		"name": "화음의 힘",
+		"desc": "음악 유닛 공격 속도 버프\n+10%p/레벨 (무한 성장)",
+		"infinite": true, "base_cost": 120, "cost_growth": 1.50,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "music",
+	},
+	"music_range": {
+		"name": "울림의 범위",
+		"desc": "음악 유닛 감지 범위\n+15%/레벨 (무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.45,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "music",
+	},
+	"music_synergy_threshold": {
 		"name": "원소의 연결",
 		"desc": "시너지 발동 조건\n2개 → 1개",
-		"max_level": 1, "costs": [800],
-		"prereqs": ["global_ambush", "global_golden_forest", "global_emergency_supply"],
-		"prereq_count": 2, "tier": 3, "category": "global",
+		"max_level": 1, "costs": [600],
+		"prereqs": ["music_power"], "prereq_count": 1, "tier": 2, "category": "music",
 	},
-	# ── Warrior Tier 1 ──────────────────────────────────────────────────────
-	"warrior_steel_will": {
-		"name": "강철 의지",
-		"desc": "전사 최대 HP\n+15% / +30%",
-		"max_level": 2, "costs": [100, 200],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 1, "category": "warrior",
+	# ── Beast (야수 태그) ─────────────────────────────────────────────────────
+	"beast_atk": {
+		"name": "야수의 발톱",
+		"desc": "야수 유닛 공격력 +8%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "beast",
 	},
-	"warrior_berserker": {
-		"name": "광전사의 분노",
-		"desc": "전사 공격력\n+15% / +30%",
-		"max_level": 2, "costs": [100, 200],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 1, "category": "warrior",
+	"beast_speed": {
+		"name": "야수의 민첩",
+		"desc": "야수 유닛 공격 속도 +8%/레벨\n(무한 성장)",
+		"infinite": true, "base_cost": 100, "cost_growth": 1.40,
+		"prereqs": [], "prereq_count": 0, "tier": 1, "category": "beast",
 	},
-	# ── Warrior Tier 2 ──────────────────────────────────────────────────────
-	"warrior_aoe_strike": {
-		"name": "광역 강타",
-		"desc": "전사 공격 시 인접 적\n1명에게 50% 추가 데미지",
-		"max_level": 1, "costs": [400],
-		"prereqs": ["warrior_steel_will", "warrior_berserker"],
-		"prereq_count": 1, "tier": 2, "category": "warrior",
-	},
-	# ── Archer Tier 1 ───────────────────────────────────────────────────────
-	"archer_hawks_eye": {
-		"name": "매의 눈",
-		"desc": "궁수 사거리\n+20% / +40%",
-		"max_level": 2, "costs": [100, 200],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 1, "category": "archer",
-	},
-	"archer_rapid_fire": {
-		"name": "연속사",
-		"desc": "궁수 공격 속도\n+15% / +30%",
-		"max_level": 2, "costs": [100, 200],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 1, "category": "archer",
-	},
-	# ── Archer Tier 2 ───────────────────────────────────────────────────────
-	"archer_poison_arrow": {
-		"name": "독화살",
-		"desc": "궁수 공격에 20% 확률로\n독 부여 (2초간 추가 데미지)",
-		"max_level": 1, "costs": [320],
-		"prereqs": ["archer_hawks_eye", "archer_rapid_fire"],
-		"prereq_count": 1, "tier": 2, "category": "archer",
-	},
-	"archer_pierce": {
-		"name": "꿰뚫는 화살",
-		"desc": "궁수 투사체가\n적 1명을 추가 관통",
-		"max_level": 1, "costs": [400],
-		"prereqs": ["archer_hawks_eye", "archer_rapid_fire"],
-		"prereq_count": 1, "tier": 2, "category": "archer",
-	},
-	# ── Mage Tier 1 ─────────────────────────────────────────────────────────
-	"mage_concentration": {
-		"name": "마법 집중",
-		"desc": "마법사 공격력\n+20% / +40%",
-		"max_level": 2, "costs": [100, 200],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 1, "category": "mage",
-	},
-	"mage_amplification": {
-		"name": "원소 증폭",
-		"desc": "마법사 감지 범위\n+20% / +40%",
-		"max_level": 2, "costs": [100, 200],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 1, "category": "mage",
-	},
-	# ── Mage Tier 2 ─────────────────────────────────────────────────────────
-	"mage_mana_flow": {
-		"name": "마나 흐름",
-		"desc": "마법사 공격 속도\n+20%",
-		"max_level": 1, "costs": [320],
-		"prereqs": ["mage_concentration", "mage_amplification"],
-		"prereq_count": 1, "tier": 2, "category": "mage",
-	},
-	"mage_elemental_burst": {
-		"name": "원소 폭발",
-		"desc": "마법사 10회 공격마다\n다음 공격이 2배 데미지",
-		"max_level": 1, "costs": [400],
-		"prereqs": ["mage_concentration", "mage_amplification"],
-		"prereq_count": 1, "tier": 2, "category": "mage",
-	},
-	# ── Gunner Tier 1 ───────────────────────────────────────────────────────
-	"gunner_fast_mag": {
-		"name": "고속 탄창",
-		"desc": "총잡이 공격 속도\n+15% / +30%",
-		"max_level": 2, "costs": [100, 200],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 1, "category": "gunner",
-	},
-	"gunner_piercing_bullet": {
-		"name": "관통 탄환",
-		"desc": "총잡이 투사체가\n적 1 / 2명을 추가 관통",
-		"max_level": 2, "costs": [100, 200],
-		"prereqs": ["global_warrior_training", "global_forest_protection", "global_cabin_health"],
-		"prereq_count": 1, "tier": 1, "category": "gunner",
-	},
-	# ── Gunner Tier 2 ───────────────────────────────────────────────────────
-	"gunner_critical": {
-		"name": "조준 사격",
-		"desc": "총잡이 치명타 확률 15%\n치명타 시 데미지 2배",
-		"max_level": 1, "costs": [320],
-		"prereqs": ["gunner_fast_mag", "gunner_piercing_bullet"],
-		"prereq_count": 1, "tier": 2, "category": "gunner",
-	},
-	"gunner_barrage": {
-		"name": "포격 지원",
-		"desc": "총잡이 5회 공격마다\n범위 추가 타격 발동",
-		"max_level": 1, "costs": [400],
-		"prereqs": ["gunner_fast_mag", "gunner_piercing_bullet"],
-		"prereq_count": 1, "tier": 2, "category": "gunner",
+	"beast_crit": {
+		"name": "맹습",
+		"desc": "야수 유닛 20% 확률로\n치명타 (데미지 2배)",
+		"max_level": 1, "costs": [350],
+		"prereqs": ["beast_atk", "beast_speed"], "prereq_count": 1, "tier": 2, "category": "beast",
 	},
 }
 
@@ -215,6 +199,19 @@ func add_seen_relic(relic_id: String) -> void:
 		seen_relics.append(relic_id)
 		save()
 
+# ─── Cost Calculation ─────────────────────────────────────────────────────────
+func get_level_cost(node_id: String) -> int:
+	var def: Dictionary = SKILL_NODES.get(node_id, {})
+	if def.is_empty():
+		return 999999
+	var cur: int = node_levels.get(node_id, 0)
+	if def.get("infinite", false):
+		return int(def["base_cost"] * pow(def.get("cost_growth", 1.5), cur))
+	var costs: Array = def.get("costs", [])
+	if cur < costs.size():
+		return costs[cur]
+	return 999999
+
 # ─── Prerequisite Check ───────────────────────────────────────────────────────
 func prerequisites_met(node_id: String) -> bool:
 	var def: Dictionary = SKILL_NODES.get(node_id, {})
@@ -228,25 +225,23 @@ func prerequisites_met(node_id: String) -> bool:
 			count += 1
 	return count >= needed
 
-# ─── Unlock / Upgrade ────────────────────────────────────────────────────────
+# ─── Unlock / Upgrade ─────────────────────────────────────────────────────────
 func can_unlock(node_id: String) -> bool:
 	var def: Dictionary = SKILL_NODES.get(node_id, {})
 	if def.is_empty():
 		return false
 	var cur: int = node_levels.get(node_id, 0)
-	if cur >= def.get("max_level", 1):
+	if not def.get("infinite", false) and cur >= def.get("max_level", 1):
 		return false
 	if not prerequisites_met(node_id):
 		return false
-	return essence >= def["costs"][cur]
+	return essence >= get_level_cost(node_id)
 
 func unlock_or_upgrade(node_id: String) -> bool:
 	if not can_unlock(node_id):
 		return false
-	var def: Dictionary = SKILL_NODES[node_id]
-	var cur: int = node_levels.get(node_id, 0)
-	var cost: int = def["costs"][cur]
-	node_levels[node_id] = cur + 1
+	var cost: int = get_level_cost(node_id)
+	node_levels[node_id] = node_levels.get(node_id, 0) + 1
 	essence -= cost
 	total_spent += cost
 	GameEvents.essence_changed.emit(essence)
@@ -272,65 +267,68 @@ func reset_all() -> void:
 	GameEvents.essence_changed.emit(essence)
 	save()
 
-# ─── Buff Getters ─────────────────────────────────────────────────────────────
-func get_damage_multiplier(class_type: int) -> float:
+# ─── Buff Getters (tag-based) ─────────────────────────────────────────────────
+func get_damage_multiplier(tags: Array) -> float:
 	var m := 1.0
-	m += node_levels.get("global_warrior_training", 0) * 0.05
-	match class_type:
-		0: m += node_levels.get("warrior_berserker", 0) * 0.15   # WARRIOR
-		2: m += node_levels.get("mage_concentration", 0) * 0.20  # MAGE
+	m += node_levels.get("all_atk", 0) * 0.05
+	for tag in tags:
+		match tag:
+			Unit.Tag.NATURE:   m += node_levels.get("nature_atk",   0) * 0.07
+			Unit.Tag.GUARDIAN: m += node_levels.get("guardian_atk", 0) * 0.06 + node_levels.get("guardian_hp", 0) * 0.10
+			Unit.Tag.POISON:   m += node_levels.get("poison_atk",   0) * 0.08
+			Unit.Tag.CHAIN:    m += node_levels.get("chain_atk",    0) * 0.08
+			Unit.Tag.BEAST:    m += node_levels.get("beast_atk",    0) * 0.08
 	return m
 
-func get_hp_multiplier(class_type: int) -> float:
+func get_hp_multiplier(_tags: Array) -> float:
+	return 1.0  # 아군 유닛은 피해를 받지 않으므로 HP 배율 불필요
+
+func get_attack_speed_multiplier(tags: Array) -> float:
 	var m := 1.0
-	m += node_levels.get("global_forest_protection", 0) * 0.10
-	match class_type:
-		0: m += node_levels.get("warrior_steel_will", 0) * 0.15  # WARRIOR
+	m += node_levels.get("all_hp", 0) * 0.05   # all_hp → 빠른 손놀림: 전체 공격속도
+	for tag in tags:
+		match tag:
+			Unit.Tag.NATURE: m += node_levels.get("nature_hp",    0) * 0.06   # nature_hp → 자연의 민첩
+			Unit.Tag.POISON: m += node_levels.get("poison_speed", 0) * 0.06
+			Unit.Tag.CHAIN:  m += node_levels.get("chain_speed",  0) * 0.08
+			Unit.Tag.BEAST:  m += node_levels.get("beast_speed",  0) * 0.08
 	return m
 
-func get_attack_speed_multiplier(class_type: int) -> float:
+func get_range_multiplier(tags: Array) -> float:
 	var m := 1.0
-	match class_type:
-		1: m += node_levels.get("archer_rapid_fire", 0) * 0.15   # ARCHER
-		2: m += node_levels.get("mage_mana_flow", 0) * 0.20      # MAGE
-		3: m += node_levels.get("gunner_fast_mag", 0) * 0.15     # GUNNER
-	return m
-
-func get_range_multiplier(class_type: int) -> float:
-	var m := 1.0
-	match class_type:
-		1: m += node_levels.get("archer_hawks_eye", 0) * 0.20    # ARCHER
-		2: m += node_levels.get("mage_amplification", 0) * 0.20  # MAGE
+	for tag in tags:
+		match tag:
+			Unit.Tag.MUSIC: m += node_levels.get("music_range", 0) * 0.15
 	return m
 
 func get_base_hp_bonus() -> int:
-	var lvl: int = node_levels.get("global_cabin_health", 0)
-	var table: Array[int] = [0, 3, 6, 10]
-	return table[lvl]
+	return node_levels.get("base_max_hp", 0)
 
 func get_starting_gold_bonus() -> int:
-	var lvl: int = node_levels.get("global_ambush", 0)
-	var table: Array[int] = [0, 15, 30, 50]
-	return table[lvl]
+	return node_levels.get("start_gold", 0) * 10
 
 func get_synergy_threshold() -> int:
-	return 1 if node_levels.get("global_elemental_link", 0) >= 1 else 2
+	return 1 if node_levels.get("music_synergy_threshold", 0) >= 1 else 2
 
-func get_pierce_count(class_type: int) -> int:
-	match class_type:
-		1: return 1 if is_unlocked("archer_pierce") else 0        # ARCHER
-		3: return node_levels.get("gunner_piercing_bullet", 0)    # GUNNER
+func get_music_speed_bonus() -> float:
+	return node_levels.get("music_power", 0) * 0.10
+
+func get_pierce_count(tags: Array) -> int:
+	if is_unlocked("chain_pierce"):
+		for tag in tags:
+			if tag == Unit.Tag.CHAIN:
+				return 1
 	return 0
 
 func is_unlocked(node_id: String) -> bool:
 	return node_levels.get(node_id, 0) >= 1
 
-# ─── Essence ─────────────────────────────────────────────────────────────────
+# ─── Essence ──────────────────────────────────────────────────────────────────
 func add_essence(amount: int) -> void:
 	essence += amount
 	GameEvents.essence_changed.emit(essence)
 
-# ─── Persistence ─────────────────────────────────────────────────────────────
+# ─── Persistence ──────────────────────────────────────────────────────────────
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "essence",     essence)

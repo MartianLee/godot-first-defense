@@ -41,3 +41,13 @@ signal base_healed(amount: int)                                          # 오�
 # --- Map Stage ---
 signal stage_changing(stage_index: int, stage_name: String, stage_icon: String)  # 전환 시작 (페이드 아웃)
 signal stage_changed(stage_index: int, stage_name: String, stage_icon: String)   # 전환 완료 (페이드 인)
+
+# --- Unit Placement ---
+signal placement_mode_changed(active: bool)   # 유닛 배치 모드 진입/종료
+
+# --- Relic ---
+signal relic_obtained(relic_id: String)       # 유물 획득 (HUD 바 갱신용)
+signal relic_offer_started(choices: Array)    # 유물 선택 패널 표시 요청
+signal relic_selection_done                   # 선택 완료 (WaveManager await용)
+signal unit_combined                           # 3합체 완료 (device_alchemy 훅)
+signal relic_gold_shown(amount: int, icon: String)  # 유물 효과로 골드 추가 시 HUD 팝업용

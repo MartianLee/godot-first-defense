@@ -11,6 +11,8 @@ var touch_points: Dictionary = {} # ID -> position
 var start_zoom_dist: float = 0.0
 var start_zoom_size: float = 0.0
 
+@onready var placement_manager = get_tree().root.find_child("PlacementManager", true, false)
+
 func _unhandled_input(event):
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -20,15 +22,12 @@ func _unhandled_input(event):
 				start_zoom_size = size
 		else:
 			touch_points.erase(event.index)
-			
+
 	elif event is InputEventScreenDrag:
 		touch_points[event.index] = event.position
-		
-		# Check if PlacementManager is dragging a unit
-		var pm = get_tree().root.find_child("PlacementManager", true, false)
-		if pm and pm.is_dragging:
-			return
-
+		# 유닛 드래그 중(_shop_mode=false, is_placing=true)에는 카메라 패닝 차단
+		# PlacementManager가 해당 이벤트를 handled로 마킹하므로 _unhandled_input까지 오지 않음.
+		# 상점 모드(is_placing=true, _shop_mode=true)에서는 카메라 패닝 허용.
 		if touch_points.size() == 1:
 			_handle_pan(event.relative)
 		elif touch_points.size() == 2:

@@ -56,9 +56,10 @@ func start_preparation():
 	is_preparation = true
 	current_wave += 1
 	var hint: String = get_wave_type_hint(current_wave)
-	GameEvents.preparation_started.emit(current_wave, preparation_time, hint)
+	var effective_time: float = preparation_time + RelicManager.get_prep_time_bonus()
+	GameEvents.preparation_started.emit(current_wave, effective_time, hint)
 
-	timer.wait_time = preparation_time
+	timer.wait_time = effective_time
 	timer.one_shot = true
 	timer.start()
 
@@ -296,8 +297,10 @@ func finish_wave():
 	if is_game_over:
 		return
 
-	# Wave clear gold bonus
+	# Wave clear gold bonus (invest_wise: ×2)
 	var bonus_gold: int = current_wave
+	if RelicManager.has("invest_wise"):
+		bonus_gold *= 2
 	GameEvents.gold_earned.emit(bonus_gold)
 
 	GameEvents.wave_finished.emit(current_wave)
@@ -306,6 +309,14 @@ func finish_wave():
 		return
 
 	await get_tree().create_timer(2.0).timeout
+
+	if is_game_over:
+		return
+
+	# 5웨이브마다 유물 선택 제공
+	if current_wave % 5 == 0:
+		RelicManager.generate_offer()
+		await GameEvents.relic_selection_done
 
 	if is_game_over:
 		return

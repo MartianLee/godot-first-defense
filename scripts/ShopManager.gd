@@ -115,9 +115,10 @@ func _on_gold_spent(amount: int):
 
 
 func reroll(is_free: bool = false):
-	if is_free or current_gold >= reroll_cost:
+	var effective_cost: int = max(1, reroll_cost - RelicManager.get_reroll_discount())
+	if is_free or current_gold >= effective_cost:
 		if not is_free:
-			GameEvents.gold_spent.emit(reroll_cost)
+			GameEvents.gold_spent.emit(effective_cost)
 		generate_shop_items()
 	else:
 		GameEvents.not_enough_gold.emit()
@@ -127,8 +128,15 @@ func generate_shop_items():
 	shop_slots.clear()
 	var pool: Array = UNIT_POOL_BY_LEVEL.get(base_level, UNIT_POOL_BY_LEVEL[1])
 	var slot_count: int = _get_slot_count()
+	var last_type: Unit.UnitType = pool[0]
 	for i in range(slot_count):
-		var unit_type: Unit.UnitType = pool[randi() % pool.size()]
+		var unit_type: Unit.UnitType
+		# codex_old: 30% chance to repeat previous slot's type (easier to find duplicates)
+		if i > 0 and RelicManager.has("codex_old") and randf() < 0.30:
+			unit_type = last_type
+		else:
+			unit_type = pool[randi() % pool.size()]
+		last_type = unit_type
 		var data: Dictionary = Unit.UNIT_DATA[unit_type]
 		shop_slots.append({
 			"unit_type": unit_type,
@@ -154,7 +162,8 @@ func buy_unit_from_slot(slot_index: int):
 	var item = shop_slots[slot_index]
 	if item.is_sold:
 		return
-	if current_gold >= item.cost:
+	var effective_cost: int = max(1, item.cost - RelicManager.get_buy_discount())
+	if current_gold >= effective_cost:
 		# 기존에 드래그 중인 유닛이 있으면 먼저 안전한 위치에 배치
 		placement_manager.force_drop_current()
 		var new_unit = unit_scene.instantiate()
@@ -162,7 +171,7 @@ func buy_unit_from_slot(slot_index: int):
 		get_tree().root.add_child(new_unit)
 		item.is_sold = true
 		GameEvents.shop_refreshed.emit(shop_slots)
-		GameEvents.gold_spent.emit(item.cost)
+		GameEvents.gold_spent.emit(effective_cost)
 		# 버튼 UP 이벤트가 처리된 뒤 드래그 시작 (즉시 drop_unit 방지)
 		call_deferred("_start_unit_drag", new_unit)
 	else:
@@ -185,9 +194,7 @@ func upgrade_base() -> bool:
 
 func _start_unit_drag(unit: Unit) -> void:
 	if is_instance_valid(unit) and placement_manager:
-		placement_manager.selected_unit = unit
-		placement_manager.is_dragging = true
-		unit.is_dragging = true
+		placement_manager.begin_placement_from_shop(unit)
 
 
 func _spawn_free_starter_unit():

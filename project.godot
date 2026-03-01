@@ -14,6 +14,8 @@ config/name="godot-first-defense"
 config/version="0.1"
 run/main_scene="res://scenes/Lobby.tscn"
 config/features=PackedStringArray("4.6", "Mobile")
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/image="res://assets/splash/splash-1.png"
 config/icon="res://icon.svg"
 
 [autoload]
@@ -21,6 +23,7 @@ config/icon="res://icon.svg"
 GameEvents="*res://scripts/GameEvents.gd"
 UnitManager="*res://scripts/UnitManager.gd"
 SkillTree="*res://scripts/SkillTree.gd"
+RelicManager="*res://scripts/RelicManager.gd"
 
 [display]
 

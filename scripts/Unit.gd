@@ -13,6 +13,8 @@ enum UnitType {
 }
 enum Tag { NATURE, GUARDIAN, POISON, CHAIN, MUSIC, BEAST }
 
+const BASE_SCALE: float = 1.5   # 기본 크기 배율 (터치/가시성 개선)
+
 # --- Unit Data (per-type base stats) ---
 const UNIT_DATA: Dictionary = {
 	UnitType.VINE_GOLEM:         { "name": "덩굴 골렘",       "tags": [Tag.NATURE, Tag.GUARDIAN], "hp": 200.0, "damage": 22.0, "range": 2.5, "speed": 0.8, "cost": 10 },
@@ -33,16 +35,7 @@ const UNIT_DATA: Dictionary = {
 	UnitType.THUNDER_MOTH:       { "name": "번개 나방",        "tags": [Tag.CHAIN, Tag.NATURE],    "hp":  85.0, "damage": 20.0, "range": 6.5, "speed": 1.4, "cost": 12 },
 }
 
-# Maps UnitType → old ClassType int for SkillTree compatibility
-# (0=WARRIOR, 1=ARCHER, 2=MAGE, 3=GUNNER)
-const CLASS_COMPAT: Dictionary = {
-	UnitType.VINE_GOLEM: 0, UnitType.TORTOISE_KNIGHT: 0, UnitType.MOLE_SOLDIER: 0,
-	UnitType.ROCK_MONKEY: 1, UnitType.POISON_FROG: 1, UnitType.SEED_FAIRY: 2,
-	UnitType.LIGHTNING_SQUIRREL: 1, UnitType.FLAME_WOODPECKER: 3,
-	UnitType.SONGBIRD: 2, UnitType.SPORE_MOSS: 2,
-	UnitType.SHIELD_SPIDER: 1, UnitType.BOMB_TOAD: 3,
-	UnitType.THORN_HEDGEHOG: 0, UnitType.DRUM_BEAVER: 2, UnitType.THUNDER_MOTH: 1,
-}
+
 
 # Real GLB models — add entries when 3D assets are ready
 const UNIT_MODELS: Dictionary = {
@@ -98,6 +91,7 @@ var _outline_nodes: Array[MeshInstance3D] = []
 func _ready() -> void:
 	setup_unit()
 	apply_skill_tree_buffs()
+	apply_relic_buffs()
 	add_to_group("Unit")
 	_load_model()
 	_update_detection_radius()
@@ -115,18 +109,20 @@ func setup_unit() -> void:
 	attack_damage = data["damage"] * star_mult
 	attack_range = data["range"]
 	attack_speed = data["speed"]
-	scale = Vector3(star_mult, star_mult, star_mult)
+	var s := star_mult * BASE_SCALE
+	scale = Vector3(s, s, s)
 
 
 func apply_skill_tree_buffs() -> void:
-	var compat: int = int(CLASS_COMPAT.get(int(unit_type), 0))
-	attack_damage *= SkillTree.get_damage_multiplier(compat)
-	var hp_mult := SkillTree.get_hp_multiplier(compat)
-	max_health *= hp_mult
-	base_max_health = max_health
-	current_health = max_health
-	attack_speed *= SkillTree.get_attack_speed_multiplier(compat)
-	attack_range *= SkillTree.get_range_multiplier(compat)
+	attack_damage *= SkillTree.get_damage_multiplier(tags)
+	attack_speed *= SkillTree.get_attack_speed_multiplier(tags)
+	attack_range *= SkillTree.get_range_multiplier(tags)
+
+
+func apply_relic_buffs() -> void:
+	attack_damage *= RelicManager.get_attack_damage_mult()
+	attack_speed *= RelicManager.get_speed_mult()
+	attack_range += RelicManager.get_range_bonus()
 
 
 func _update_detection_radius() -> void:
@@ -224,7 +220,7 @@ func _set_outline(show: bool) -> void:
 func sell() -> void:
 	var cost: int = UNIT_DATA[unit_type]["cost"]
 	var total := cost * pow(3, stars - 1)
-	GameEvents.gold_earned.emit(int(total * 0.7))
+	GameEvents.gold_earned.emit(int(total * RelicManager.get_sell_refund_rate()))
 	die()
 
 
@@ -235,6 +231,7 @@ func upgrade_star() -> void:
 		stars += 1
 		setup_unit()
 		apply_skill_tree_buffs()
+		apply_relic_buffs()
 		var tween := create_tween()
 		tween.tween_property(self, "scale", scale * 1.5, 0.1)
 		tween.tween_property(self, "scale", scale, 0.1)
@@ -265,19 +262,11 @@ func _on_synergy_updated(synergies: Dictionary) -> void:
 	# POISON (2+): +50% poison damage
 	poison_damage_mult = 1.5 if poison_count >= thresh else 1.0
 
-	# MUSIC (1+): +30% attack speed for all units
-	speed_multiplier = 1.3 if music_count >= 1 else 1.0
+	# MUSIC (1+): +30% attack speed (+music_power bonus) for all units
+	speed_multiplier = (1.30 + SkillTree.get_music_speed_bonus()) if music_count >= 1 else 1.0
 
-	# GUARDIAN (2+): +30% HP for Guardian-tagged units only
+	# GUARDIAN (2+): +30% 공격력 (수호 태그 유닛만)
 	var guardian_active: bool = guardian_count >= thresh
-	if Tag.GUARDIAN in tags:
-		if guardian_active and not had_guardian_synergy:
-			var bonus := base_max_health * 0.3
-			max_health = base_max_health + bonus
-			current_health = min(current_health + bonus * 0.5, max_health)
-		elif not guardian_active and had_guardian_synergy:
-			max_health = base_max_health
-			current_health = min(current_health, max_health)
 	had_guardian_synergy = guardian_active
 
 
@@ -398,18 +387,40 @@ func perform_attack() -> void:
 	var final_damage := attack_damage * damage_multiplier
 	attack_count += 1
 
+	# GUARDIAN 시너지: +30% 공격력 (수호 태그 유닛만)
+	if had_guardian_synergy and Tag.GUARDIAN in tags:
+		final_damage *= 1.30
+
+	# Beast crit (beast_crit skill unlocked)
+	if Tag.BEAST in tags and SkillTree.is_unlocked("beast_crit") and randf() < 0.20:
+		final_damage *= 2.0
+
+	# Relic: fury_beast (+35% when HP < 50%, BEAST units)
+	if RelicManager.has("fury_beast") and Tag.BEAST in tags and current_health < max_health * 0.5:
+		final_damage *= 1.35
+	# Relic: sword_infinite (배치 유닛 수 × 5%, max +60%)
+	if RelicManager.has("sword_infinite"):
+		var unit_count := get_tree().get_nodes_in_group("Unit").size()
+		final_damage *= 1.0 + min(unit_count * 0.05, 0.60)
+	# Relic: crown_fate (유물 수 × 4%, max +40%)
+	if RelicManager.has("crown_fate"):
+		final_damage *= 1.0 + min(RelicManager.count() * 0.04, 0.40)
+	# Relic: resonance_chain (+15% for CHAIN units)
+	if RelicManager.has("resonance_chain") and Tag.CHAIN in tags:
+		final_damage *= 1.15
+
 	match unit_type:
 		UnitType.VINE_GOLEM:
 			# Melee — always applies slow (unique ability)
 			_melee_hit(enemy_node, final_damage)
 			if enemy_node.has_method("apply_slow"):
-				enemy_node.apply_slow(0.5, 2.0)
+				enemy_node.apply_slow(0.5 if not SkillTree.is_unlocked("nature_slow") else 0.7, 2.0)
 
 		UnitType.TORTOISE_KNIGHT:
 			# Melee — no special, but very high HP
 			_melee_hit(enemy_node, final_damage)
 			if has_nature_slow and enemy_node.has_method("apply_slow"):
-				enemy_node.apply_slow(0.5, 2.0)
+				enemy_node.apply_slow(0.5 if not SkillTree.is_unlocked("nature_slow") else 0.7, 2.0)
 
 		UnitType.MOLE_SOLDIER:
 			# Ground slam: hits all enemies inside detection area for 75%
@@ -444,7 +455,7 @@ func perform_attack() -> void:
 				proj.set_meta("apply_slow", true)
 				proj.set_meta("slow_factor", 0.35)
 				proj.set_meta("slow_duration", 3.5)
-				if SkillTree.is_unlocked("archer_poison_arrow") and randf() < 0.20:
+				if SkillTree.is_unlocked("poison_dot") and randf() < 0.20:
 					proj.set_meta("apply_poison", true)
 					proj.set_meta("poison_damage", final_damage * 0.3 * poison_damage_mult)
 
@@ -501,6 +512,14 @@ func perform_attack() -> void:
 
 	attack_timer = 1.0 / (attack_speed * speed_multiplier)
 
+	# Relic: rune_explosion (공격 착탄 시 반경 1m AoE 20%)
+	if RelicManager.has("rune_explosion") and is_instance_valid(enemy_node):
+		_aoe_around(enemy_node, attack_damage * damage_multiplier * 0.20, 1.0)
+
+	# Guardian thorns: AoE splash for all GUARDIAN-tagged units (guardian_thorns skill)
+	if Tag.GUARDIAN in tags and SkillTree.is_unlocked("guardian_thorns") and is_instance_valid(enemy_node):
+		_aoe_around(enemy_node, final_damage * 0.30, 2.5)
+
 
 func _melee_hit(enemy_node: Node3D, dmg: float) -> void:
 	if is_instance_valid(enemy_node) and enemy_node.has_method("take_damage"):
@@ -514,8 +533,8 @@ func _spawn_projectile(enemy_node: Node3D, dmg: float) -> Node3D:
 	get_tree().root.add_child(proj)
 	proj.global_position = global_position + Vector3(0, 0.5, 0)
 	proj.setup(enemy_node, dmg)
-	# Apply SkillTree pierce for compatible class
-	var pierce := SkillTree.get_pierce_count(CLASS_COMPAT.get(int(unit_type), 0))
+	# Apply SkillTree pierce for chain-tagged units
+	var pierce := SkillTree.get_pierce_count(tags)
 	if pierce > 0:
 		proj.pierce_count = pierce
 	return proj
@@ -543,5 +562,23 @@ func take_damage(amount: float) -> void:
 
 
 func die() -> void:
+	# Relic: oath_steel (수호 유닛 사망 → 주변 아군 공격력 +25%, 5초)
+	if RelicManager.has("oath_steel") and Tag.GUARDIAN in tags:
+		RelicManager.trigger_oath_steel(global_position)
+	# Relic: poison_compendium (독 유닛 사망 → 주변 2m 적에게 독 전이)
+	if RelicManager.has("poison_compendium") and Tag.POISON in tags:
+		_poison_aoe_on_death()
 	queue_free()
 	get_tree().process_frame.connect(func(): UnitManager.update_synergies(), CONNECT_ONE_SHOT)
+
+
+func _poison_aoe_on_death() -> void:
+	var all_enemies := get_tree().get_nodes_in_group("Enemy")
+	var pdmg := attack_damage * 4.0
+	for e_body in all_enemies:
+		if not is_instance_valid(e_body):
+			continue
+		if global_position.distance_to(e_body.global_position) <= 2.0:
+			var e: Node = e_body if e_body.has_method("apply_poison") else e_body.get_parent()
+			if e.has_method("apply_poison"):
+				e.apply_poison(pdmg, 3.0)

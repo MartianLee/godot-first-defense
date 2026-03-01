@@ -4,86 +4,19 @@ extends Control
 # LobbyUI — 4-tab lobby: 시작 / 기록 / 도감 / 성장
 # ─────────────────────────────────────────────────────────────────────────────
 
-# ── 유물 도감 데이터 (PRD §3.4, RelicManager 구현 전까지 여기서 관리) ─────────
-const RELIC_DATA: Dictionary = {
-	# ── 전투 유물 ────────────────────────────────────────────────────────────
-	"shield_worn":      {"name": "낡은 방패",      "icon": "🛡", "rarity": 0, "cat": "전투",
-		"desc": "모든 유닛 최대 HP +15%"},
-	"stone_sharp":      {"name": "예리한 돌",      "icon": "🗡", "rarity": 0, "cat": "전투",
-		"desc": "모든 유닛 공격력 +10%"},
-	"feather_light":    {"name": "빛의 깃털",      "icon": "🪶", "rarity": 0, "cat": "전투",
-		"desc": "모든 유닛 공격속도 +12%"},
-	"sword_moonlight":  {"name": "달빛 검",        "icon": "🌙", "rarity": 1, "cat": "전투",
-		"desc": "웨이브 시작 시 무작위 유닛 1기\n공격력 +50% (해당 웨이브)"},
-	"eye_eagle":        {"name": "독수리 눈",      "icon": "👁", "rarity": 1, "cat": "전투",
-		"desc": "모든 유닛 공격 사거리 +1.5"},
-	"seal_leech":       {"name": "흡혈의 인장",    "icon": "💉", "rarity": 1, "cat": "전투",
-		"desc": "적 처치 시 해당 유닛 최대 HP 6% 회복"},
-	"rune_explosion":   {"name": "폭발 룬",        "icon": "💥", "rarity": 2, "cat": "전투",
-		"desc": "공격 착탄 시 반경 1m 내 적에게\n20% 추가 광역 피해"},
-	"sword_infinite":   {"name": "무한의 검",      "icon": "⚔", "rarity": 3, "cat": "전투",
-		"desc": "배치 유닛 수 × 5% 공격력 증가\n(최대 +60%)"},
-	# ── 경제 유물 ────────────────────────────────────────────────────────────
-	"contract_trader":  {"name": "무역상의 계약",  "icon": "📜", "rarity": 0, "cat": "경제",
-		"desc": "모든 유닛 구매가 -3G (최소 1G)"},
-	"seal_banker":      {"name": "은행가의 인장",  "icon": "🏦", "rarity": 0, "cat": "경제",
-		"desc": "매 준비 단계 시작 시 +8G"},
-	"dice_luck":        {"name": "운의 주사위",    "icon": "🎲", "rarity": 0, "cat": "경제",
-		"desc": "상점 리롤 비용 -2G (최소 1G)"},
-	"axe_plunder":      {"name": "약탈자의 도끼",  "icon": "🪓", "rarity": 1, "cat": "경제",
-		"desc": "적 처치 시 12% 확률로 +5G 추가"},
-	"invest_wise":      {"name": "현명한 투자",    "icon": "📈", "rarity": 1, "cat": "경제",
-		"desc": "웨이브 클리어 보너스 골드 ×2"},
-	"hand_midas":       {"name": "마이다스의 손",  "icon": "✋", "rarity": 2, "cat": "경제",
-		"desc": "유닛 판매 환급률 100%\n(원가 전액 환불)"},
-	"heart_golden":     {"name": "황금 심장",      "icon": "💛", "rarity": 3, "cat": "경제",
-		"desc": "오두막이 피해를 받을 때마다 +12G\n(고위험 고수익)"},
-	# ── 시너지 유물 ──────────────────────────────────────────────────────────
-	"book_nature":      {"name": "자연의 경전",    "icon": "🌿", "rarity": 1, "cat": "시너지",
-		"desc": "[자연] 시너지: 처치 골드 +2\n이동속도 추가 -15%"},
-	"oath_steel":       {"name": "강철 서약",      "icon": "🛡", "rarity": 1, "cat": "시너지",
-		"desc": "[수호] 유닛 사망 시 주변 아군\n공격력 +25% (5초)"},
-	"poison_compendium":{"name": "독 집대성",      "icon": "☠", "rarity": 1, "cat": "시너지",
-		"desc": "[독] 사망 시 주변 2m 적에게\n독 스택 4 즉시 전이"},
-	"resonance_chain":  {"name": "연쇄 공명",      "icon": "⚡", "rarity": 1, "cat": "시너지",
-		"desc": "[연쇄] 공격 첫 타겟에게 +15% 피해"},
-	"chord_sky":        {"name": "하늘의 화음",    "icon": "🎵", "rarity": 1, "cat": "시너지",
-		"desc": "[음악] 시너지 활성 시 전체 아군\n최대 HP +20%"},
-	"fury_beast":       {"name": "야수의 분노",    "icon": "🦁", "rarity": 1, "cat": "시너지",
-		"desc": "[야수] HP 50% 이하 시 공격력 +35%"},
-	# ── 특수 유물 ────────────────────────────────────────────────────────────
-	"codex_old":        {"name": "오래된 도감",    "icon": "📖", "rarity": 0, "cat": "특수",
-		"desc": "상점에 동일 유닛 2개 이상 등장\n확률 +30%"},
-	"device_alchemy":   {"name": "연금 장치",      "icon": "⚗", "rarity": 1, "cat": "특수",
-		"desc": "3합체 성공 시마다 +10G 환급"},
-	"device_time":      {"name": "시간 왜곡 장치", "icon": "⏳", "rarity": 1, "cat": "특수",
-		"desc": "준비 단계 시간 +8초"},
-	"egg_mysterious":   {"name": "신비한 알",      "icon": "🥚", "rarity": 2, "cat": "특수",
-		"desc": "매 5웨이브 클리어마다\n무작위 1성 유닛 1기 무료"},
-	"mirror_clone":     {"name": "분신의 거울",    "icon": "🪞", "rarity": 2, "cat": "특수",
-		"desc": "웨이브 시작 시 공격력 최고 유닛의\n환영 복사본 소환 (웨이브 종료 시 소멸)"},
-	"heart_regen":      {"name": "재생의 심장",    "icon": "💚", "rarity": 2, "cat": "특수",
-		"desc": "웨이브 클리어 시 오두막 HP +2 회복"},
-	"crown_fate":       {"name": "운명의 왕관",    "icon": "👑", "rarity": 3, "cat": "특수",
-		"desc": "보유 유물 수 × 4% 공격력 증가\n(유물 10개 = +40%)"},
-}
-
-const RARITY_COLORS: Array[Color] = [
-	Color(0.75, 0.75, 0.75),   # 0 🟢 일반  — 회색
-	Color(0.35, 0.60, 1.00),   # 1 🔵 비범  — 파랑
-	Color(0.75, 0.35, 1.00),   # 2 🟣 희귀  — 보라
-	Color(1.00, 0.78, 0.10),   # 3 🟡 전설  — 황금
-]
-const RARITY_NAMES: Array[String] = ["일반", "비범", "희귀", "전설"]
+# 유물 도감 데이터는 RelicManager 싱글톤에서 가져옴
+# RelicManager.RelicManager.RELIC_DATA / RelicManager.RARITY_COLORS / RelicManager.RARITY_NAMES 사용
 
 # ── 스킬 트리 ─────────────────────────────────────────────────────────────────
-const SKILL_CATEGORIES  := ["global", "warrior", "archer", "mage", "gunner"]
+const SKILL_CATEGORIES  := ["global", "nature", "guardian", "poison", "chain", "music", "beast"]
 const SKILL_CAT_LABELS  := {
-	"global":  "🌿 전역",
-	"warrior": "🐻 전사",
-	"archer":  "🐰 궁수",
-	"mage":    "🐱 마법사",
-	"gunner":  "🦊 총잡이",
+	"global":   "🌍 전역",
+	"nature":   "🌿 자연",
+	"guardian": "🛡 수호",
+	"poison":   "☠ 독",
+	"chain":    "⚡ 연쇄",
+	"music":    "🎵 음악",
+	"beast":    "🐾 야수",
 }
 
 # ── 상태 ──────────────────────────────────────────────────────────────────────
@@ -513,7 +446,7 @@ func _build_codex_panel() -> Control:
 	left_margin.add_child(left_vbox)
 
 	var title := Label.new()
-	title.text = "🏺  유물 도감  (%d/%d)" % [SkillTree.seen_relics.size(), RELIC_DATA.size()]
+	title.text = "🏺  유물 도감  (%d/%d)" % [SkillTree.seen_relics.size(), RelicManager.RELIC_DATA.size()]
 	title.name = "CodexTitle"
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
@@ -566,7 +499,7 @@ func _refresh_codex_tab() -> void:
 	# 제목 발견 수 갱신
 	var title_lbl: Label = tab_panels[2].find_child("CodexTitle", true, false)
 	if title_lbl:
-		title_lbl.text = "🏺  유물 도감  (%d/%d)" % [SkillTree.seen_relics.size(), RELIC_DATA.size()]
+		title_lbl.text = "🏺  유물 도감  (%d/%d)" % [SkillTree.seen_relics.size(), RelicManager.RELIC_DATA.size()]
 
 	var grid: GridContainer = tab_panels[2].find_child("RelicGrid", true, false)
 	if not grid:
@@ -578,15 +511,15 @@ func _refresh_codex_tab() -> void:
 	var order := ["전투", "경제", "시너지", "특수"]
 	var sorted_ids: Array = []
 	for cat in order:
-		for relic_id in RELIC_DATA:
-			if RELIC_DATA[relic_id]["cat"] == cat:
+		for relic_id in RelicManager.RELIC_DATA:
+			if RelicManager.RELIC_DATA[relic_id]["cat"] == cat:
 				sorted_ids.append(relic_id)
 
 	for relic_id in sorted_ids:
 		grid.add_child(_make_relic_card(relic_id))
 
 func _make_relic_card(relic_id: String) -> Button:
-	var def: Dictionary = RELIC_DATA[relic_id]
+	var def: Dictionary = RelicManager.RELIC_DATA[relic_id]
 	var seen: bool = relic_id in SkillTree.seen_relics
 	var rarity: int = def["rarity"]
 
@@ -597,7 +530,7 @@ func _make_relic_card(relic_id: String) -> Button:
 	var style := StyleBoxFlat.new()
 	if seen:
 		style.bg_color = Color(0.10, 0.13, 0.20)
-		style.border_color = RARITY_COLORS[rarity]
+		style.border_color = RelicManager.RARITY_COLORS[rarity]
 		style.set_border_width_all(2)
 	else:
 		style.bg_color = Color(0.07, 0.07, 0.10)
@@ -630,7 +563,7 @@ func _make_relic_card(relic_id: String) -> Button:
 	name_lbl.text = def["name"] if seen else "???"
 	name_lbl.add_theme_font_size_override("font_size", 12)
 	name_lbl.add_theme_color_override("font_color",
-		RARITY_COLORS[rarity] if seen else Color(0.30, 0.30, 0.30))
+		RelicManager.RARITY_COLORS[rarity] if seen else Color(0.30, 0.30, 0.30))
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_lbl.custom_minimum_size = Vector2(66, 0)
@@ -643,15 +576,15 @@ func _on_relic_card_pressed(relic_id: String) -> void:
 	for c in codex_detail_box.get_children():
 		c.queue_free()
 
-	var def: Dictionary = RELIC_DATA[relic_id]
+	var def: Dictionary = RelicManager.RELIC_DATA[relic_id]
 	var seen: bool = relic_id in SkillTree.seen_relics
 	var rarity: int = def["rarity"]
 
 	# 희귀도 배지
 	var rarity_lbl := Label.new()
-	rarity_lbl.text = "● " + RARITY_NAMES[rarity]
+	rarity_lbl.text = "● " + RelicManager.RARITY_NAMES[rarity]
 	rarity_lbl.add_theme_font_size_override("font_size", 15)
-	rarity_lbl.add_theme_color_override("font_color", RARITY_COLORS[rarity])
+	rarity_lbl.add_theme_color_override("font_color", RelicManager.RARITY_COLORS[rarity])
 	codex_detail_box.add_child(rarity_lbl)
 
 	# 아이콘 + 카테고리
@@ -672,7 +605,7 @@ func _on_relic_card_pressed(relic_id: String) -> void:
 	name_lbl.text = def["name"] if seen else "???"
 	name_lbl.add_theme_font_size_override("font_size", 19)
 	name_lbl.add_theme_color_override("font_color",
-		RARITY_COLORS[rarity] if seen else Color(0.45, 0.45, 0.45))
+		RelicManager.RARITY_COLORS[rarity] if seen else Color(0.45, 0.45, 0.45))
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cat_vbox.add_child(name_lbl)
 
@@ -864,7 +797,12 @@ func _make_skill_node_btn(node_id: String) -> Button:
 
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(130, 90)
-	btn.text = "%s\nLv %d / %d" % [def["name"], cur, def["max_level"]]
+	var level_str: String
+	if def.get("infinite", false):
+		level_str = "Lv %d ∞" % cur
+	else:
+		level_str = "Lv %d / %d" % [cur, def.get("max_level", 1)]
+	btn.text = "%s\n%s" % [def["name"], level_str]
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.toggle_mode = true
 	btn.pressed.connect(_on_skill_node_pressed.bind(node_id))
@@ -872,16 +810,19 @@ func _make_skill_node_btn(node_id: String) -> Button:
 	return btn
 
 func _style_skill_node_btn(btn: Button, node_id: String) -> void:
+	var def: Dictionary = SkillTree.SKILL_NODES[node_id]
 	var cur: int = SkillTree.node_levels.get(node_id, 0)
-	var max_l: int = SkillTree.SKILL_NODES[node_id]["max_level"]
-	if cur >= max_l:
-		btn.modulate = Color(1.0, 0.84, 0.0)
+	var is_infinite: bool = def.get("infinite", false)
+	var max_l: int = def.get("max_level", 1)
+	var is_maxed: bool = not is_infinite and cur >= max_l
+	if is_maxed:
+		btn.modulate = Color(1.0, 0.84, 0.0)   # 황금: 유한 스킬 최대 레벨
 	elif SkillTree.can_unlock(node_id):
-		btn.modulate = Color(0.4, 1.0, 0.4)
+		btn.modulate = Color(0.4, 1.0, 0.4)    # 초록: 해금 가능
 	elif SkillTree.prerequisites_met(node_id):
-		btn.modulate = Color(1.0, 0.65, 0.2)
+		btn.modulate = Color(1.0, 0.65, 0.2)   # 주황: 조건 충족, 정수 부족
 	else:
-		btn.modulate = Color(0.5, 0.5, 0.5)
+		btn.modulate = Color(0.5, 0.5, 0.5)    # 회색: 선행 조건 미충족
 
 func _on_skill_node_pressed(node_id: String) -> void:
 	if selected_node_id != "" and skill_node_btns.has(selected_node_id):
@@ -901,20 +842,25 @@ func _update_skill_detail(node_id: String) -> void:
 
 	var def: Dictionary = SkillTree.SKILL_NODES[node_id]
 	var cur: int = SkillTree.node_levels.get(node_id, 0)
-	var max_l: int = def["max_level"]
+	var is_infinite: bool = def.get("infinite", false)
+	var max_l: int = def.get("max_level", 1)
 
 	detail_name_lbl.text = def["name"]
 	detail_desc_lbl.text = def["desc"]
-	detail_level_lbl.text = "레벨: %d / %d" % [cur, max_l]
 
-	if cur >= max_l:
+	if is_infinite:
+		detail_level_lbl.text = "레벨: %d  (무한)" % cur
+	else:
+		detail_level_lbl.text = "레벨: %d / %d" % [cur, max_l]
+
+	if not is_infinite and cur >= max_l:
 		detail_cost_lbl.text = "✓ 최대 레벨"
 		unlock_btn.disabled = true
 	elif not SkillTree.prerequisites_met(node_id):
 		detail_cost_lbl.text = "선행 조건 미충족"
 		unlock_btn.disabled = true
 	else:
-		var cost: int = def["costs"][cur]
+		var cost: int = SkillTree.get_level_cost(node_id)
 		detail_cost_lbl.text = "비용: 💎 %d  (보유: %d)" % [cost, SkillTree.essence]
 		unlock_btn.disabled = not SkillTree.can_unlock(node_id)
 
@@ -945,7 +891,12 @@ func _refresh_skill_tree_buttons() -> void:
 		var btn: Button = skill_node_btns[node_id]
 		var def: Dictionary = SkillTree.SKILL_NODES[node_id]
 		var cur: int = SkillTree.node_levels.get(node_id, 0)
-		btn.text = "%s\nLv %d / %d" % [def["name"], cur, def["max_level"]]
+		var level_str: String
+		if def.get("infinite", false):
+			level_str = "Lv %d ∞" % cur
+		else:
+			level_str = "Lv %d / %d" % [cur, def.get("max_level", 1)]
+		btn.text = "%s\n%s" % [def["name"], level_str]
 		btn.button_pressed = (node_id == selected_node_id)
 		_style_skill_node_btn(btn, node_id)
 

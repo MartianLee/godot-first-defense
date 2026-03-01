@@ -221,8 +221,8 @@ func _spawn_gold_popup() -> void:
 	var label := Label3D.new()
 	label.text = "+%d" % gold_reward
 	label.modulate = Color(1.0, 0.88, 0.2)
-	label.font_size = 52
-	label.outline_size = 6
+	label.font_size = 104
+	label.outline_size = 12
 	label.no_depth_test = true
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.render_priority = 1

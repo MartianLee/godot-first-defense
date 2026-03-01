@@ -36,6 +36,7 @@ func perform_combination(units: Array) -> void:
 	for other in units.slice(1):
 		other.queue_free()
 	main_unit.upgrade_star()
+	GameEvents.unit_combined.emit()
 	await get_tree().create_timer(0.1).timeout
 	check_combination(main_unit)
 
