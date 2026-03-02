@@ -1,4 +1,4 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
-ios/
+ios/\n# iOS frameworks\n*.a\n*.xcframework/

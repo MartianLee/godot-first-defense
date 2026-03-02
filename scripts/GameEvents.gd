@@ -20,6 +20,7 @@ signal gold_earned(amount: int)
 signal gold_spent(amount: int)
 signal gold_changed(current_gold: int)
 signal not_enough_gold
+signal unit_slots_full
 
 signal wave_started(wave_number: int)
 signal wave_finished(wave_number: int)

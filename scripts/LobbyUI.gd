@@ -82,11 +82,12 @@ func _start_lobby_bgm() -> void:
 		return
 	stream.loop = true
 	_bgm = AudioStreamPlayer.new()
+	_bgm.process_mode = Node.PROCESS_MODE_ALWAYS
 	_bgm.stream = stream
 	_bgm.volume_db = -8.0
 	add_child(_bgm)
 	_bgm.play()
-	print("BGM] lobby bgm playing, stream=", _bgm.stream, " playing=", _bgm.playing)
+	print("BGM] lobby bgm playing, paused=", get_tree().paused, "  playing=", _bgm.playing)
 	# AudioServer 상태 진단
 	print("BGM] bus_count=", AudioServer.get_bus_count())
 	for i in AudioServer.get_bus_count():
@@ -952,9 +953,9 @@ func _apply_safe_area() -> void:
 	var sx := vp_size.x / screen_size.x
 	var sy := vp_size.y / screen_size.y
 	# root VBoxContainer를 safe area 안쪽으로 축소 (bg ColorRect는 전체 화면 유지)
-	_root_vbox.offset_left   =  safe.position.x * sx
+	_root_vbox.offset_left   = 0.0
 	_root_vbox.offset_top    =  safe.position.y * sy
-	_root_vbox.offset_right  = -(screen_size.x - safe.end.x) * sx
+	_root_vbox.offset_right  = 0.0
 	_root_vbox.offset_bottom = -(screen_size.y - safe.end.y) * sy
 
 # ── 앱 수명주기 / 뒤로가기 ────────────────────────────────────────────────────

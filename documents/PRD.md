@@ -499,7 +499,7 @@ RelicManager (Node, 매 런마다 초기화)
 ```
 ShopManager
   ├─ base_level: int = 1
-  ├─ LEVEL_UP_COSTS: [8, 12, 20, 30]
+  ├─ LEVEL_UP_COSTS: [12, 22, 36, 60]
   ├─ UNIT_POOL_BY_LEVEL: Dictionary   # 레벨 → 접근 가능한 unit_type 목록
   ├─ upgrade_base() -> bool           # 골드 지불 후 base_level += 1, 상점 즉시 리프레시
   └─ _generate_slots()                # base_level에 따라 접근 가능한 풀에서만 뽑음

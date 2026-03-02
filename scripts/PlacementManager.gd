@@ -154,9 +154,7 @@ func _handle_tap(screen_pos: Vector2) -> void:
 		deselect_unit()
 		return
 
-	# 3. 그 외 (UI 등)
-	if not is_placing:
-		deselect_unit()
+	# 3. 그 외 (UI 등) — UI 버튼 탭 시 선택 유지 (sell 버튼 동작 보장)
 
 # ── Placement API ──────────────────────────────────────────────────────────────
 

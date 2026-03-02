@@ -13,6 +13,55 @@ var hit_enemies: Array = []         # enemies already struck this flight
 # "apply_poison" -> bool
 # "poison_damage"-> float
 
+# ── Visuals ───────────────────────────────────────────────────────────────────
+var _mesh_instance: MeshInstance3D = null
+var _rot_speed: Vector3 = Vector3.ZERO
+
+## shape: "sphere" | "disc" | "needle" | "box"
+func configure_visuals(shape: String, color: Color, proj_scale: Vector3,
+		proj_speed: float, rot_speed: Vector3 = Vector3.ZERO,
+		emission_mult: float = 2.0) -> void:
+	speed = proj_speed
+	_rot_speed = rot_speed
+
+	# Remove default Sprite3D from the scene
+	for child in get_children():
+		if child is Sprite3D:
+			child.queue_free()
+
+	var mesh: Mesh
+	match shape:
+		"disc":
+			var m := CylinderMesh.new()
+			m.top_radius = 0.5; m.bottom_radius = 0.5; m.height = 0.15
+			mesh = m
+		"needle":
+			var m := CylinderMesh.new()
+			m.top_radius = 0.10; m.bottom_radius = 0.38; m.height = 1.0
+			mesh = m
+		"box":
+			var m := BoxMesh.new()
+			m.size = Vector3(1.0, 1.3, 1.0)
+			mesh = m
+		_: # "sphere" (default)
+			var m := SphereMesh.new()
+			m.radius = 0.5; m.height = 1.0
+			mesh = m
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = emission_mult
+	mesh.surface_set_material(0, mat)
+
+	_mesh_instance = MeshInstance3D.new()
+	_mesh_instance.mesh = mesh
+	_mesh_instance.scale = proj_scale
+	if shape == "box":
+		_mesh_instance.rotation_degrees.y = 45.0
+	add_child(_mesh_instance)
+
 func setup(p_target: Node3D, p_damage: float) -> void:
 	target = p_target
 	damage = p_damage
@@ -25,6 +74,10 @@ func _process(delta: float) -> void:
 	var target_pos := target.global_position + Vector3(0, 0.5, 0)
 	var direction := (target_pos - global_position).normalized()
 	global_position += direction * speed * delta
+
+	# Mesh rotation animation
+	if is_instance_valid(_mesh_instance) and _rot_speed != Vector3.ZERO:
+		_mesh_instance.rotation += _rot_speed * delta
 
 	if global_position.distance_to(target_pos) < 0.5:
 		impact(target)

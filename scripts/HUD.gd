@@ -51,6 +51,7 @@ var enemy_counter_label: Label = null
 # 기지 레벨 UI
 var base_level_label: Label = null
 var level_up_btn: Button = null
+var unit_slot_label: Label = null
 
 # 맵 이름 / 스테이지 전환
 var map_name_label: Label = null
@@ -87,6 +88,7 @@ func _ready():
 	GameEvents.synergy_updated.connect(_on_synergy_updated)
 	GameEvents.run_ended.connect(_on_run_ended)
 	GameEvents.not_enough_gold.connect(_on_not_enough_gold)
+	GameEvents.unit_slots_full.connect(_on_unit_slots_full)
 	GameEvents.base_level_changed.connect(_on_base_level_changed)
 	GameEvents.wave_finished.connect(_on_wave_finished_bgm)
 	GameEvents.wave_enemy_count_changed.connect(_on_wave_enemy_count_changed)
@@ -119,6 +121,7 @@ func _ready():
 	_build_relic_tooltip()
 	_build_relic_offer_panel()
 	_apply_safe_area()
+	_refresh_reroll_btn()
 
 func _build_run_result_ui():
 	run_stats_label = Label.new()
@@ -172,18 +175,27 @@ func show_unit_info(unit: Unit, is_selected: bool = false):
 
 func hide_unit_info():
 	var pm = get_tree().root.find_child("PlacementManager", true, false)
-	if pm and pm.selected_unit_locked != null:
+	if pm and is_instance_valid(pm.selected_unit_locked):
 		return
 	unit_info_panel.hide()
 	current_info_unit = null
 
 func _on_sell_button_pressed():
-	if is_instance_valid(current_info_unit):
-		current_info_unit.sell()
+	if not is_instance_valid(current_info_unit):
+		return
+	var unit_to_sell := current_info_unit
+	unit_to_sell.sell()
+	var pm = get_tree().root.find_child("PlacementManager", true, false)
+	if pm:
+		# 상점 구매 직후 판매 시 배치 상태도 초기화
+		if pm.is_placing:
+			pm.selected_unit = null
+			pm.is_placing = false
+			pm.is_dragging = false
+			GameEvents.placement_mode_changed.emit(false)
+		pm.deselect_unit()
+	else:
 		hide_unit_info()
-		var pm = get_tree().root.find_child("PlacementManager", true, false)
-		if pm:
-			pm.deselect_unit()
 
 func _update_unit_info_display(unit: Unit):
 	var tag_names := ["자연", "수호", "독", "연쇄", "음악", "야수"]
@@ -264,6 +276,7 @@ func _on_synergy_updated(synergies: Dictionary):
 				icons[t], names[t], count, req
 			]
 	synergy_label.text = text
+	_refresh_unit_slot_label()
 
 func _update_health(current: float, max_health: float):
 	health_label.text = "HP: %d / %d" % [int(current), int(max_health)]
@@ -271,6 +284,7 @@ func _update_health(current: float, max_health: float):
 func _update_gold(current_gold: int):
 	gold_label.text = "💰 %d" % current_gold
 	_refresh_level_up_btn(current_gold)
+	_refresh_reroll_btn()
 
 func _on_wave_started(wave: int):
 	wave_label.text = "Wave: %d" % wave
@@ -629,6 +643,7 @@ func _on_not_enough_gold() -> void:
 		return
 	if no_gold_tween:
 		no_gold_tween.kill()
+	no_gold_toast.text = "💰 Gold 부족!"
 	no_gold_toast.modulate.a = 1.0
 	no_gold_tween = create_tween()
 	no_gold_tween.tween_interval(0.8)
@@ -689,6 +704,14 @@ func _build_base_level_ui() -> void:
 	base_level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.add_child(base_level_label)
 
+	unit_slot_label = Label.new()
+	unit_slot_label.text = "유닛: 0/%d" % 8
+	unit_slot_label.add_theme_font_size_override("font_size", 14)
+	unit_slot_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
+	unit_slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	unit_slot_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	container.add_child(unit_slot_label)
+
 	level_up_btn = Button.new()
 	level_up_btn.text = "레벨업  [10G]"
 	level_up_btn.add_theme_font_size_override("font_size", 15)
@@ -707,6 +730,7 @@ func _on_base_level_changed(level: int) -> void:
 	if base_level_label:
 		base_level_label.text = "🏰 기지  Lv.%d" % level
 	_refresh_level_up_btn_from_shop(level)
+	_refresh_unit_slot_label()
 
 
 func _refresh_level_up_btn(current_gold: int) -> void:
@@ -737,6 +761,37 @@ func _update_level_up_btn_state(level: int, gold: int) -> void:
 	level_up_btn.text = "레벨업  [%dG]" % cost
 	level_up_btn.disabled = gold < cost
 
+
+func _refresh_unit_slot_label() -> void:
+	if not unit_slot_label:
+		return
+	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
+	if not shop_manager:
+		return
+	var max_u: int = shop_manager.get_max_units()
+	var cur_u := 0
+	for u in get_tree().get_nodes_in_group("Unit"):
+		if is_instance_valid(u) and not u.is_dragging:
+			cur_u += 1
+	unit_slot_label.text = "유닛: %d/%d" % [cur_u, max_u]
+	if cur_u >= max_u:
+		unit_slot_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+	else:
+		unit_slot_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
+
+
+func _on_unit_slots_full() -> void:
+	if not no_gold_toast:
+		return
+	if no_gold_tween:
+		no_gold_tween.kill()
+	no_gold_toast.text = "🔒 유닛 슬롯 가득!"
+	no_gold_toast.modulate.a = 1.0
+	no_gold_tween = create_tween()
+	no_gold_tween.tween_interval(0.8)
+	no_gold_tween.tween_property(no_gold_toast, "modulate:a", 0.0, 0.4)
+
+
 # ── BGM ───────────────────────────────────────────────────────────────────────
 func _build_bgm_players() -> void:
 	_bgm_battle = _make_bgm_player("res://assets/bgm/03-battle.mp3")
@@ -759,6 +814,7 @@ func _make_bgm_player(path: String) -> AudioStreamPlayer:
 		return null
 	stream.loop = true
 	var player := AudioStreamPlayer.new()
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
 	player.stream = stream
 	player.volume_db = -8.0
 	player.autoplay = false
@@ -775,7 +831,7 @@ func _play_bgm(next: AudioStreamPlayer) -> void:
 	# 현재 BGM 페이드아웃
 	if is_instance_valid(_current_bgm) and _current_bgm.playing:
 		var prev := _current_bgm
-		var t := create_tween()
+		var t := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		t.tween_property(prev, "volume_db", -40.0, 0.7)
 		t.tween_callback(prev.stop)
 		t.tween_callback(func(): prev.volume_db = -8.0)
@@ -783,7 +839,7 @@ func _play_bgm(next: AudioStreamPlayer) -> void:
 	_current_bgm = next
 	next.volume_db = -40.0
 	next.play()
-	var t2 := create_tween()
+	var t2 := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	t2.tween_property(next, "volume_db", -8.0, 0.7)
 
 
@@ -792,7 +848,7 @@ func _fade_out_bgm() -> void:
 		return
 	var player := _current_bgm
 	_current_bgm = null
-	var t := create_tween()
+	var t := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	t.tween_property(player, "volume_db", -40.0, 1.5)
 	t.tween_callback(player.stop)
 	t.tween_callback(func(): player.volume_db = -8.0)
@@ -812,9 +868,9 @@ func _apply_safe_area() -> void:
 	var sx := vp_size.x / screen_size.x
 	var sy := vp_size.y / screen_size.y
 	# $Control 를 safe area 안쪽으로 축소하여 모든 UI 자식이 노치 밖에 배치됨
-	control.offset_left   =  safe.position.x * sx
+	control.offset_left   = 0.0
 	control.offset_top    =  safe.position.y * sy
-	control.offset_right  = -(screen_size.x - safe.end.x) * sx
+	control.offset_right  = 0.0
 	control.offset_bottom = -(screen_size.y - safe.end.y) * sy
 
 # ── 앱 수명주기 / 뒤로가기 ────────────────────────────────────────────────────
@@ -959,15 +1015,15 @@ func _build_relic_bar() -> void:
 	var container := PanelContainer.new()
 	container.name = "RelicBarContainer"
 	container.mouse_filter = Control.MOUSE_FILTER_PASS
-	# 왼쪽 하단, 높이 90px
+	# 왼쪽 상단 (top-bar 아래), 높이 80px, 맵 넘침 방지로 너비 제한
 	container.anchor_left   = 0.0
 	container.anchor_right  = 0.0
-	container.anchor_top    = 1.0
-	container.anchor_bottom = 1.0
+	container.anchor_top    = 0.0
+	container.anchor_bottom = 0.0
 	container.offset_left   = 6.0
-	container.offset_right  = 320.0
-	container.offset_top    = -96.0
-	container.offset_bottom = -6.0
+	container.offset_right  = 300.0
+	container.offset_top    = 68.0
+	container.offset_bottom = 148.0
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.04, 0.05, 0.10, 0.90)
@@ -997,7 +1053,18 @@ func _build_relic_bar() -> void:
 	relic_bar.set_meta("container", container)
 
 
+func _refresh_reroll_btn() -> void:
+	if not is_instance_valid(reroll_button):
+		return
+	var shop = get_tree().root.find_child("ShopManager", true, false)
+	if not shop:
+		return
+	var cost: int = max(1, shop.reroll_cost - RelicManager.get_reroll_discount())
+	reroll_button.text = "리롤  [%dG]" % cost
+
+
 func _on_relic_obtained(relic_id: String) -> void:
+	_refresh_reroll_btn()
 	if not relic_bar:
 		return
 	var def: Dictionary = RelicManager.RELIC_DATA.get(relic_id, {})
@@ -1309,6 +1376,12 @@ func _make_relic_offer_card(relic_id: String) -> Button:
 	icon_lbl.text = def.get("icon", "?")
 	icon_lbl.add_theme_font_size_override("font_size", 52)
 	icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	
+	# 이모지 지원을 위한 시스템 폰트 설정 (iOS 등 대응)
+	var emoji_font := SystemFont.new()
+	emoji_font.font_names = PackedStringArray(["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji", "Emoji"])
+	icon_lbl.add_theme_font_override("font", emoji_font)
+	
 	vbox.add_child(icon_lbl)
 
 	# 이름

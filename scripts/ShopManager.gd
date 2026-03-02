@@ -4,7 +4,7 @@ extends Node
 @export var placement_manager_path: NodePath
 @onready var placement_manager = get_node(placement_manager_path)
 
-@export var reroll_cost: int = 2
+@export var reroll_cost: int = 5
 var current_gold: int = 25
 
 var shop_slots: Array = []
@@ -12,8 +12,21 @@ var shop_slots: Array = []
 # ── 기지 레벨 시스템 ─────────────────────────────────────────────────────────────
 var base_level: int = 1
 
+# ── 유닛 슬롯 ────────────────────────────────────────────────────────────────────
+const BASE_UNIT_SLOTS: int = 8  # 초기 최대 유닛 수
+
+func get_max_units() -> int:
+	return BASE_UNIT_SLOTS + (base_level - 1) * 2  # 레벨업마다 +2
+
+func _count_active_units() -> int:
+	var count := 0
+	for u in get_tree().get_nodes_in_group("Unit"):
+		if is_instance_valid(u) and not u.is_dragging:
+			count += 1
+	return count
+
 # 레벨업 비용: Lv1→2, Lv2→3, Lv3→4, Lv4→5
-const LEVEL_UP_COSTS: Array = [12, 20, 32, 50]
+const LEVEL_UP_COSTS: Array = [12, 22, 36, 60]
 
 # 레벨별 등장 가능 유닛 풀 (Unit.UnitType int 값 사용)
 # Lv1: T1 6종 / Lv2: +T2 일부 / Lv3: +T2 전체 / Lv4: +T3-A / Lv5: 전체
@@ -162,6 +175,9 @@ func buy_unit_from_slot(slot_index: int):
 	var item = shop_slots[slot_index]
 	if item.is_sold:
 		return
+	if _count_active_units() >= get_max_units():
+		GameEvents.unit_slots_full.emit()
+		return
 	var effective_cost: int = max(1, item.cost - RelicManager.get_buy_discount())
 	if current_gold >= effective_cost:
 		# 기존에 드래그 중인 유닛이 있으면 먼저 안전한 위치에 배치
@@ -188,7 +204,6 @@ func upgrade_base() -> bool:
 	GameEvents.gold_spent.emit(cost)
 	base_level += 1
 	GameEvents.base_level_changed.emit(base_level)
-	reroll(true)
 	return true
 
 
@@ -199,6 +214,8 @@ func _start_unit_drag(unit: Unit) -> void:
 
 func _spawn_free_starter_unit():
 	if not unit_scene:
+		return
+	if _count_active_units() >= get_max_units():
 		return
 	var t1_pool: Array = UNIT_POOL_BY_LEVEL[1]
 	var new_unit = unit_scene.instantiate()

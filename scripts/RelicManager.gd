@@ -308,6 +308,14 @@ func _spawn_free_unit() -> void:
 	var unit_scene: PackedScene = load("res://scenes/Unit.tscn")
 	if not unit_scene:
 		return
+	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
+	if shop_manager:
+		var active_count := 0
+		for u in get_tree().get_nodes_in_group("Unit"):
+			if is_instance_valid(u) and not u.is_dragging:
+				active_count += 1
+		if active_count >= shop_manager.get_max_units():
+			return
 	var new_unit: Unit = unit_scene.instantiate() as Unit
 	var t1_pool := [
 		Unit.UnitType.VINE_GOLEM, Unit.UnitType.MOLE_SOLDIER,

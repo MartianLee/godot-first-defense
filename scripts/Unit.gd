@@ -413,17 +413,20 @@ func perform_attack() -> void:
 		UnitType.VINE_GOLEM:
 			# Melee — always applies slow (unique ability)
 			_melee_hit(enemy_node, final_damage)
+			_spawn_melee_impact(enemy_node.global_position, Color(0.18, 0.92, 0.28), 0.52)
 			if enemy_node.has_method("apply_slow"):
 				enemy_node.apply_slow(0.5 if not SkillTree.is_unlocked("nature_slow") else 0.7, 2.0)
 
 		UnitType.TORTOISE_KNIGHT:
 			# Melee — no special, but very high HP
 			_melee_hit(enemy_node, final_damage)
+			_spawn_melee_impact(enemy_node.global_position, Color(0.28, 0.68, 0.22), 0.60)
 			if has_nature_slow and enemy_node.has_method("apply_slow"):
 				enemy_node.apply_slow(0.5 if not SkillTree.is_unlocked("nature_slow") else 0.7, 2.0)
 
 		UnitType.MOLE_SOLDIER:
 			# Ground slam: hits all enemies inside detection area for 75%
+			_spawn_melee_impact(global_position, Color(0.72, 0.50, 0.18), 0.92)  # 발밑 지진 이펙트
 			var bodies := detection_area.get_overlapping_bodies()
 			for body in bodies:
 				if not body.is_in_group("Enemy"):
@@ -497,6 +500,7 @@ func perform_attack() -> void:
 		UnitType.THORN_HEDGEHOG:
 			# Melee + thorn counter-hit: deals 40% bonus to all enemies in melee range
 			_melee_hit(enemy_node, final_damage)
+			_spawn_melee_impact(enemy_node.global_position, Color(1.00, 0.72, 0.08), 0.44)
 			_aoe_around(enemy_node, final_damage * 0.4, 2.5)
 			if has_nature_slow and enemy_node.has_method("apply_slow"):
 				enemy_node.apply_slow(0.4, 1.5)
@@ -526,6 +530,28 @@ func _melee_hit(enemy_node: Node3D, dmg: float) -> void:
 		enemy_node.take_damage(dmg)
 
 
+## 근접 공격 타격 이펙트 — 지정 위치에 구체가 빠르게 팽창 후 소멸
+func _spawn_melee_impact(world_pos: Vector3, color: Color, size: float = 0.5) -> void:
+	var effect := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.5
+	mesh.height = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 3.0
+	mesh.surface_set_material(0, mat)
+	effect.mesh = mesh
+	effect.scale = Vector3(0.05, 0.05, 0.05)
+	effect.global_position = world_pos + Vector3(0, 0.5, 0)
+	get_tree().root.add_child(effect)
+	var tw := effect.create_tween()
+	tw.tween_property(effect, "scale", Vector3(size, size, size), 0.08)
+	tw.tween_property(effect, "scale", Vector3.ZERO, 0.12)
+	tw.tween_callback(effect.queue_free)
+
+
 func _spawn_projectile(enemy_node: Node3D, dmg: float) -> Node3D:
 	if not projectile_scene:
 		return null
@@ -537,7 +563,70 @@ func _spawn_projectile(enemy_node: Node3D, dmg: float) -> Node3D:
 	var pierce := SkillTree.get_pierce_count(tags)
 	if pierce > 0:
 		proj.pierce_count = pierce
+	_configure_proj_visuals(proj)
 	return proj
+
+
+func _configure_proj_visuals(proj: Node3D) -> void:
+	if not proj.has_method("configure_visuals"):
+		return
+	# shape | color | scale | speed | rot_speed | emission
+	match unit_type:
+		UnitType.ROCK_MONKEY:
+			# 큰 갈색 바위 — 느리게 텀블링
+			proj.configure_visuals("sphere",
+				Color(0.58, 0.46, 0.28),
+				Vector3(0.50, 0.50, 0.50), 9.0,
+				Vector3(0.0, 2.0, 1.5), 0.8)
+
+		UnitType.POISON_FROG:
+			# 찌그러진 산성 녹색 독액 방울
+			proj.configure_visuals("sphere",
+				Color(0.22, 0.92, 0.06),
+				Vector3(0.28, 0.20, 0.28), 13.0,
+				Vector3.ZERO, 2.5)
+
+		UnitType.SEED_FAIRY:
+			# 아주 작은 연두 씨앗 — 천천히 회전
+			proj.configure_visuals("sphere",
+				Color(0.80, 1.00, 0.50),
+				Vector3(0.14, 0.14, 0.14), 10.0,
+				Vector3(1.5, 1.5, 0.0), 1.5)
+
+		UnitType.LIGHTNING_SQUIRREL:
+			# 노란 전기 원반 — 초고속 Y 스핀
+			proj.configure_visuals("disc",
+				Color(1.00, 0.95, 0.02),
+				Vector3(0.48, 0.48, 0.48), 26.0,
+				Vector3(0.0, 9.0, 0.0), 3.5)
+
+		UnitType.FLAME_WOODPECKER:
+			# 가늘고 긴 주황-적색 불꽃 바늘 — 드릴처럼 X 스핀, 최고속
+			proj.configure_visuals("needle",
+				Color(1.00, 0.26, 0.00),
+				Vector3(0.11, 0.42, 0.11), 30.0,
+				Vector3(9.0, 0.0, 0.0), 3.0)
+
+		UnitType.SHIELD_SPIDER:
+			# 납작하고 큰 흰-회색 거미줄 덩어리 — 느린 회전
+			proj.configure_visuals("sphere",
+				Color(0.90, 0.90, 0.76),
+				Vector3(0.38, 0.28, 0.38), 8.0,
+				Vector3(0.0, 1.5, 0.0), 1.0)
+
+		UnitType.BOMB_TOAD:
+			# 크고 둥근 주황 폭탄 — 모든 축으로 구르며 느리게 날아감
+			proj.configure_visuals("sphere",
+				Color(1.00, 0.52, 0.00),
+				Vector3(0.64, 0.64, 0.64), 7.0,
+				Vector3(1.8, 2.5, 0.9), 2.5)
+
+		UnitType.THUNDER_MOTH:
+			# 보라색 번개 상자 — 빠른 Y 스핀, 관통
+			proj.configure_visuals("box",
+				Color(0.72, 0.14, 1.00),
+				Vector3(0.14, 0.28, 0.14), 20.0,
+				Vector3(0.0, 5.5, 0.0), 3.5)
 
 
 func _aoe_around(center: Node3D, dmg: float, radius: float) -> void:
