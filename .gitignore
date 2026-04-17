@@ -1,4 +1,23 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
-ios/\n# iOS frameworks\n*.a\n*.xcframework/
+
+# iOS export artifacts and local Xcode state
+/ios/
+*.a
+*.xcframework/
+*.pck
+*.keystore
+*.jks
+*.mobileprovision
+*.p12
+*.cer
+*.pem
+*.key
+*.entitlements
+*.xcuserstate
+**/xcuserdata/
+
+# local env/secrets
+.env
+.env.*
