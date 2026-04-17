@@ -1,28 +1,30 @@
 # First Defense
 
-`First Defense`는 Godot 4.6 기반의 2.5D 로그라이크 타워 디펜스 프로토타입입니다.  
-동물 유닛 조합, 태그 시너지, 실시간 배치, 메타 성장(스킬 트리/유물)을 중심으로 설계되었습니다.
+`First Defense` is a Godot 4.6-based 2.5D roguelike tower defense prototype.  
+It focuses on unit combinations, tag-based synergies, real-time placement, and meta progression (skill tree + relics).
 
-## 핵심 특징
+Korean README: [`README.kr.md`](README.kr.md)
 
-- 로비 → 전투 → 결과로 이어지는 런 기반 루프
-- 유닛 3합체(성급 업) + 태그 시너지(자연/수호/독/연쇄/음악/야수)
-- 실시간 배치/이동 + 상점 리롤/기지 레벨업 경제 시스템
-- 웨이브 타입(러시/정예/군세/보스) 기반 난이도 변주
-- 스테이지 전환(MapManager)과 런 단위 유물 시스템(RelicManager)
-- 런 간 영구 성장(SkillTree Autoload, `user://meta_progress.cfg`)
+## Key Features
 
-## 게임 흐름
+- Run-based loop: Lobby -> Battle -> Result
+- 3-unit merge (star upgrade) + tag synergies (Nature/Guardian/Poison/Chain/Music/Beast)
+- Real-time placement/movement with shop reroll and base-level economy
+- Wave-type difficulty variation (Rush/Elite/Swarm/Boss)
+- Stage transition system (`MapManager`) and run-scoped relic system (`RelicManager`)
+- Between-run permanent progression (`SkillTree` autoload, `user://meta_progress.cfg`)
 
-1. `Lobby.tscn`에서 스킬 트리/기록 확인 후 시작
-2. `Main.tscn`에서 준비 단계와 전투 웨이브 반복
-3. 오두막 파괴 시 결과 패널에서 정수 획득 후 로비 복귀
+## Gameplay Flow
 
-## 아키텍처 (Mermaid)
+1. Start in `Lobby.tscn` to review skill tree/progression and launch a run.
+2. In `Main.tscn`, alternate between preparation and combat waves.
+3. When the base is destroyed, collect essence in the result panel and return to the lobby.
+
+## Architecture (Mermaid)
 
 ```mermaid
 flowchart TD
-    Lobby[Lobby.tscn<br/>LobbyUI.gd] -->|게임 시작| Main[Main.tscn]
+    Lobby[Lobby.tscn<br/>LobbyUI.gd] -->|Start Run| Main[Main.tscn]
     Main -->|game_over / run_ended| Lobby
 
     subgraph Autoload
@@ -60,27 +62,27 @@ flowchart TD
     Unit --> UM
 ```
 
-## 디렉터리 개요
+## Directory Overview
 
 ```text
 .
-├─ scenes/          # Lobby, Main, Unit, Enemy 등 씬
-├─ scripts/         # 게임 로직 GDScript
-├─ assets/          # 아이콘, 모델, BGM, 스플래시
-├─ documents/       # PRD / TDD 문서
-├─ ios/             # iOS export/Xcode 관련 파일
-├─ project.godot    # Godot 프로젝트 설정
+├─ scenes/          # Main game scenes (Lobby, Main, Unit, Enemy, ...)
+├─ scripts/         # Core gameplay logic (GDScript)
+├─ assets/          # Icons, models, BGM, splash images
+├─ documents/       # PRD / TDD docs
+├─ ios/             # iOS export and Xcode project files
+├─ project.godot    # Godot project config
 └─ export_presets.cfg
 ```
 
-## 실행 방법
+## Getting Started
 
-1. Godot Engine `4.6` 설치
-2. 프로젝트 열기: `project.godot`
-3. 에디터에서 `Run` 실행  
-   기본 시작 씬: `res://scenes/Lobby.tscn`
+1. Install Godot Engine `4.6`.
+2. Open the project via `project.godot`.
+3. Click `Run` in the editor.  
+   Default entry scene: `res://scenes/Lobby.tscn`
 
-## 문서
+## Documents
 
-- 요구사항: `documents/PRD.md`
-- 기술 설계: `documents/TDD.md`
+- Requirements: `documents/PRD.md`
+- Technical Design: `documents/TDD.md`
