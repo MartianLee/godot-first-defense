@@ -4,6 +4,8 @@ extends CanvasLayer
 @onready var gold_label: Label = $Control/GoldLabel
 @onready var wave_label: Label = $Control/WaveLabel
 @onready var synergy_label: RichTextLabel = $Control/SynergyLabel
+@onready var top_bar_bg: ColorRect = $Control/TopBarBg
+@onready var synergy_bg: ColorRect = $Control/SynergyBg
 
 @onready var unit_info_panel: Panel = $Control/UnitInfoPanel
 @onready var unit_name_label: Label = $Control/UnitInfoPanel/NameLabel
@@ -122,7 +124,7 @@ func _ready():
 	_build_relic_tooltip()
 	_build_relic_offer_panel()
 	_apply_safe_area()
-	_layout_shop_panel()
+	_layout_side_panels()
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_refresh_reroll_btn()
 
@@ -877,7 +879,11 @@ func _apply_safe_area() -> void:
 	control.offset_bottom = -(screen_size.y - safe.end.y) * sy
 
 func _on_viewport_resized() -> void:
+	_layout_side_panels()
+
+func _layout_side_panels() -> void:
 	_layout_shop_panel()
+	_layout_left_panels()
 
 func _layout_shop_panel() -> void:
 	if not is_instance_valid(shop_bg) or not is_instance_valid(shop_slots_container):
@@ -887,8 +893,10 @@ func _layout_shop_panel() -> void:
 		return
 
 	# Keep the right shop panel stable across font metric / browser differences.
+	var top_bar_bottom := top_bar_bg.offset_bottom if is_instance_valid(top_bar_bg) else 64.0
 	var panel_width: float = clamp(vp.x * 0.16, 150.0, 220.0)
 	var right_margin: float = 8.0
+	var panel_top: float = top_bar_bottom + 8.0
 
 	shop_bg.anchor_left = 1.0
 	shop_bg.anchor_right = 1.0
@@ -896,7 +904,7 @@ func _layout_shop_panel() -> void:
 	shop_bg.anchor_bottom = 1.0
 	shop_bg.offset_left = -panel_width - right_margin
 	shop_bg.offset_right = -right_margin
-	shop_bg.offset_top = 52.0
+	shop_bg.offset_top = panel_top
 	shop_bg.offset_bottom = -10.0
 
 	shop_slots_container.anchor_left = 1.0
@@ -905,12 +913,36 @@ func _layout_shop_panel() -> void:
 	shop_slots_container.anchor_bottom = 1.0
 	shop_slots_container.offset_left = -panel_width + 6.0
 	shop_slots_container.offset_right = -right_margin - 2.0
-	shop_slots_container.offset_top = 72.0
+	shop_slots_container.offset_top = panel_top + 20.0
 	shop_slots_container.offset_bottom = -10.0
+	shop_slots_container.clip_contents = true
 
 	for c in shop_slots_container.get_children():
 		if c is Button:
+			c.clip_text = true
 			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+func _layout_left_panels() -> void:
+	if not is_instance_valid(unit_info_panel) or not is_instance_valid(synergy_bg):
+		return
+	var vp := get_viewport().get_visible_rect().size
+	if vp.y <= 0:
+		return
+	var top_bar_bottom := top_bar_bg.offset_bottom if is_instance_valid(top_bar_bg) else 64.0
+
+	# Keep the selected-unit panel always below the top bar.
+	var panel_top: float = top_bar_bottom + 84.0
+	var panel_height: float = clamp(vp.y * 0.30, 200.0, 260.0)
+	unit_info_panel.offset_top = panel_top
+	unit_info_panel.offset_bottom = panel_top + panel_height
+
+	# Keep the synergy panel docked at the lower-left and avoid overlap on short viewports.
+	var synergy_height: float = 224.0
+	synergy_bg.offset_top = -synergy_height - 12.0
+	synergy_bg.offset_bottom = -12.0
+
+	if unit_info_panel.offset_bottom > synergy_bg.offset_top - 10.0:
+		unit_info_panel.offset_bottom = synergy_bg.offset_top - 10.0
 
 # ── 앱 수명주기 / 뒤로가기 ────────────────────────────────────────────────────
 func _notification(what: int) -> void:
