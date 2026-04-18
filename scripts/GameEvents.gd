@@ -1,16 +1,44 @@
 extends Node
 
 func _ready() -> void:
-	_setup_emoji_font()
+	_setup_global_fallback_fonts()
 
-func _setup_emoji_font() -> void:
-	var font_path := "res://assets/fonts/NotoEmoji-Regular.ttf"
-	if not FileAccess.file_exists(font_path):
-		push_warning("NotoEmoji-Regular.ttf not found at " + font_path)
-		return
-	var emoji := FontFile.new()
-	if emoji.load_dynamic_font(font_path) == OK:
-		ThemeDB.fallback_font.fallbacks = [emoji]
+func _setup_global_fallback_fonts() -> void:
+	var fallbacks: Array = []
+
+	# Prefer bundled Korean font for deterministic web rendering.
+	var ko := _load_font_if_exists("res://assets/fonts/NotoSansKR-Regular.ttf")
+	if ko:
+		fallbacks.append(ko)
+
+	# Emoji font is optional.
+	var emoji := _load_font_if_exists("res://assets/fonts/NotoEmoji-Regular.ttf")
+	if emoji:
+		fallbacks.append(emoji)
+
+	# Final fallback: system fonts (works even when bundled fonts are missing).
+	var system := SystemFont.new()
+	system.font_names = PackedStringArray([
+		"Pretendard",
+		"Noto Sans KR",
+		"Noto Sans CJK KR",
+		"Apple SD Gothic Neo",
+		"Malgun Gothic",
+		"NanumGothic",
+		"Arial Unicode MS",
+	])
+	fallbacks.append(system)
+
+	ThemeDB.fallback_font.fallbacks = fallbacks
+
+func _load_font_if_exists(path: String) -> FontFile:
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FontFile.new()
+	if f.load_dynamic_font(path) == OK:
+		return f
+	push_warning("Failed to load font: " + path)
+	return null
 
 signal base_damaged(amount: int)
 signal base_health_changed(current: float, max_health: float)
