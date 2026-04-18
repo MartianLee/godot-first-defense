@@ -16,6 +16,7 @@ extends CanvasLayer
 
 @onready var shop_slots_container: VBoxContainer = $Control/ShopUI
 @onready var reroll_button: Button = $Control/ShopUI/RerollButton
+@onready var shop_bg: ColorRect = $Control/ShopBg
 @onready var control: Control = $Control
 
 # Run-result labels (added programmatically)
@@ -121,6 +122,8 @@ func _ready():
 	_build_relic_tooltip()
 	_build_relic_offer_panel()
 	_apply_safe_area()
+	_layout_shop_panel()
+	get_viewport().size_changed.connect(_on_viewport_resized)
 	_refresh_reroll_btn()
 
 func _build_run_result_ui():
@@ -872,6 +875,42 @@ func _apply_safe_area() -> void:
 	control.offset_top    =  safe.position.y * sy
 	control.offset_right  = 0.0
 	control.offset_bottom = -(screen_size.y - safe.end.y) * sy
+
+func _on_viewport_resized() -> void:
+	_layout_shop_panel()
+
+func _layout_shop_panel() -> void:
+	if not is_instance_valid(shop_bg) or not is_instance_valid(shop_slots_container):
+		return
+	var vp := get_viewport().get_visible_rect().size
+	if vp.x <= 0:
+		return
+
+	# Keep the right shop panel stable across font metric / browser differences.
+	var panel_width: float = clamp(vp.x * 0.16, 150.0, 220.0)
+	var right_margin: float = 8.0
+
+	shop_bg.anchor_left = 1.0
+	shop_bg.anchor_right = 1.0
+	shop_bg.anchor_top = 0.0
+	shop_bg.anchor_bottom = 1.0
+	shop_bg.offset_left = -panel_width - right_margin
+	shop_bg.offset_right = -right_margin
+	shop_bg.offset_top = 52.0
+	shop_bg.offset_bottom = -10.0
+
+	shop_slots_container.anchor_left = 1.0
+	shop_slots_container.anchor_right = 1.0
+	shop_slots_container.anchor_top = 0.0
+	shop_slots_container.anchor_bottom = 1.0
+	shop_slots_container.offset_left = -panel_width + 6.0
+	shop_slots_container.offset_right = -right_margin - 2.0
+	shop_slots_container.offset_top = 72.0
+	shop_slots_container.offset_bottom = -10.0
+
+	for c in shop_slots_container.get_children():
+		if c is Button:
+			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 # ── 앱 수명주기 / 뒤로가기 ────────────────────────────────────────────────────
 func _notification(what: int) -> void:
