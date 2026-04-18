@@ -21,3 +21,8 @@
 # local env/secrets
 .env
 .env.*
+
+# local/editor helper files
+CLAUDE.md
+.DS_Store
+**/.DS_Store
