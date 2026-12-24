@@ -260,7 +260,7 @@ func test_area_attacks_keep_their_radius_when_starred_up() -> void:
 			ok(farthest <= radii[type] + 0.01, "%s %d★ (radius %.1f) hit an enemy %.1f m away" % [u.unit_name, stars, radii[type], farthest])
 			ok(farthest > radii[type] - 2.0, "%s %d★ (radius %.1f) only reached %.1f m" % [u.unit_name, stars, radii[type], farthest])
 			node("HUD").show_unit_info(u, true)
-			ok("광역: %.1f" % radii[type] in node("HUD").unit_stats_label.text, "%s info panel does not show its area radius" % u.unit_name)
+			ok(node("HUD").stat_rows["area"].row.visible and node("HUD").stat_rows["area"].value.text == "%.1f" % radii[type], "%s info panel does not show its area radius" % u.unit_name)
 			ok(hits > 0, "%s %d★ hit nobody" % [u.unit_name, stars])
 			u.free()
 			for e: Enemy in line:
@@ -456,7 +456,7 @@ func test_shop_shows_discounted_price() -> void:
 	RelicManager.add_relic("contract_trader")
 	await frames(2)
 	var item: Dictionary = node("ShopManager").shop_slots[0]
-	ok(_slot_buttons()[0].text.ends_with("%d G" % (item.cost - 3)), "button says '%s', price is %d" % [_slot_buttons()[0].text, item.cost - 3])
+	eq(_slot_buttons()[0].get_node("%Price").text, str(item.cost - 3), "price on the card")
 
 
 func test_sell_button_is_on_screen() -> void:
@@ -466,7 +466,13 @@ func test_sell_button_is_on_screen() -> void:
 	var sell: Rect2 = hud.sell_button.get_global_rect()
 	ok(Rect2(0, 64, 1280, 656).encloses(sell), "sell button rect %s" % sell)
 	ok(not hud.unit_info_panel.get_global_rect().intersects(hud.synergy_bg.get_global_rect()), "info panel overlaps synergy panel")
-	ok(not sell.intersects(hud.unit_stats_label.get_global_rect()), "stats text overlaps sell button")
+	ok(not sell.intersects(hud.unit_stats_box.get_global_rect()), "stats overlap sell button")
+	ok(hud.unit_stats_box.size.y <= hud.unit_info_panel.size.y - 96.0, "stats are taller than the panel")
+
+
+func test_game_over_panel_covers_the_rest_of_the_hud() -> void:
+	var panel: Control = node("HUD").game_over_panel
+	eq(panel.get_index(), panel.get_parent().get_child_count() - 1, "game over panel draw order")
 
 
 # ── Placement ────────────────────────────────────────────────────────────────

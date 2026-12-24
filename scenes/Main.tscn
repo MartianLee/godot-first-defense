@@ -84,13 +84,12 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="TopBarBg" type="ColorRect" parent="HUD/Control" unique_id=676474471]
+[node name="TopBarBg" type="Panel" parent="HUD/Control" unique_id=676474471]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 64.0
 grow_horizontal = 2
-color = Color(0.06, 0.06, 0.1, 0.9)
 
 [node name="HealthLabel" type="Label" parent="HUD/Control" unique_id=585272930]
 layout_mode = 0
@@ -121,10 +120,10 @@ offset_right = -170.0
 offset_bottom = 48.0
 grow_horizontal = 0
 theme_override_font_sizes/font_size = 26
-text = "Wave: 1"
+text = "웨이브 1"
 horizontal_alignment = 2
 
-[node name="SynergyBg" type="ColorRect" parent="HUD/Control" unique_id=411304426]
+[node name="SynergyBg" type="Panel" parent="HUD/Control" unique_id=411304426]
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
@@ -134,28 +133,13 @@ offset_top = -236.0
 offset_right = 208.0
 offset_bottom = -12.0
 grow_vertical = 0
-color = Color(0.05, 0.1, 0.05, 0.88)
-
-[node name="SynergyLabel" type="RichTextLabel" parent="HUD/Control" unique_id=1624523155]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 20.0
-offset_top = -228.0
-offset_right = 200.0
-offset_bottom = -20.0
-grow_vertical = 0
-theme_override_font_sizes/normal_font_size = 16
-bbcode_enabled = true
-scroll_active = false
 
 [node name="UnitInfoPanel" type="Panel" parent="HUD/Control" unique_id=1175011594]
 visible = false
 layout_mode = 1
-offset_left = 10.0
+offset_left = 12.0
 offset_top = 155.0
-offset_right = 190.0
+offset_right = 208.0
 offset_bottom = 395.0
 grow_horizontal = 2
 grow_vertical = 2
@@ -171,25 +155,6 @@ text = "Unit Name"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="StatsLabel" type="Label" parent="HUD/Control/UnitInfoPanel" unique_id=719199920]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 15.0
-offset_top = 52.0
-offset_right = -15.0
-offset_bottom = -55.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_font_sizes/font_size = 17
-text = "Class: X
-Element: Y
-HP: 100/100
-Damage: 10
-Speed: 1.0
-Range: 5.0"
-
 [node name="SellButton" type="Button" parent="HUD/Control/UnitInfoPanel" unique_id=959426118]
 layout_mode = 1
 anchors_preset = 12
@@ -202,10 +167,8 @@ offset_right = -20.0
 offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_colors/font_color = Color(1, 0.3, 0.3, 1)
-text = "SELL UNIT"
 
-[node name="ShopBg" type="ColorRect" parent="HUD/Control" unique_id=2018373806]
+[node name="ShopBg" type="Panel" parent="HUD/Control" unique_id=2018373806]
 layout_mode = 1
 anchors_preset = 11
 anchor_left = 1.0
@@ -215,7 +178,6 @@ offset_left = -165.0
 offset_top = 52.0
 grow_horizontal = 0
 grow_vertical = 2
-color = Color(0.06, 0.06, 0.1, 0.88)
 
 [node name="ShopUI" type="VBoxContainer" parent="HUD/Control" unique_id=738594170]
 layout_mode = 1

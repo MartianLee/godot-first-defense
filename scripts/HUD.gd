@@ -3,13 +3,11 @@ extends CanvasLayer
 @onready var health_label: Label = $Control/HealthLabel
 @onready var gold_label: Label = $Control/GoldLabel
 @onready var wave_label: Label = $Control/WaveLabel
-@onready var synergy_label: RichTextLabel = $Control/SynergyLabel
-@onready var top_bar_bg: ColorRect = $Control/TopBarBg
-@onready var synergy_bg: ColorRect = $Control/SynergyBg
+@onready var top_bar_bg: Panel = $Control/TopBarBg
+@onready var synergy_bg: Panel = $Control/SynergyBg
 
 @onready var unit_info_panel: Panel = $Control/UnitInfoPanel
 @onready var unit_name_label: Label = $Control/UnitInfoPanel/NameLabel
-@onready var unit_stats_label: Label = $Control/UnitInfoPanel/StatsLabel
 @onready var sell_button: Button = $Control/UnitInfoPanel/SellButton
 
 @onready var start_screen: Panel = $Control/StartScreen
@@ -18,8 +16,25 @@ extends CanvasLayer
 
 @onready var shop_slots_container: VBoxContainer = $Control/ShopUI
 @onready var reroll_button: Button = $Control/ShopUI/RerollButton
-@onready var shop_bg: ColorRect = $Control/ShopBg
+@onready var shop_bg: Panel = $Control/ShopBg
 @onready var control: Control = $Control
+
+# 상단 바
+const STAGE_ICONS: Array[String] = ["nature", "volcano", "snow", "moon"]
+var health_bar: ProgressBar = null
+var map_icon: TextureRect = null
+var _current_wave: int = 1
+
+# 유닛 정보 패널 (key → {row, value, bonus})
+var unit_stars_label: Label = null
+var unit_tags_row: HBoxContainer = null
+var unit_stats_box: VBoxContainer = null
+var sell_label: Label = null
+var stat_rows: Dictionary = {}
+
+# 시너지 패널 (Unit.Tag 순서)
+const SYNERGY_EFFECTS: Array[String] = ["슬로우", "공격", "독뎀", "연쇄", "공속", "공뎀"]
+var synergy_rows: Array[Dictionary] = []
 
 # Run-result labels (added programmatically)
 var run_stats_label: Label = null
@@ -109,12 +124,15 @@ func _ready():
 
 	game_over_panel.hide()
 	unit_info_panel.hide()
-	synergy_label.text = "[color=#555555][ 시너지 ]\n🌿 자연 0/2\n🛡 수호 0/2\n☠ 독 0/2\n⚡ 연쇄 0/2\n🎵 음악 0/1\n🐾 야수 0/2[/color]"
 
 	# Lobby handles the pre-game flow; always start immediately
 	start_screen.hide()
 	get_tree().paused = false
 
+	control.theme = UITheme.get_theme()
+	_build_top_bar()
+	_build_unit_info_panel()
+	_build_synergy_panel()
 	_build_run_result_ui()
 	_build_intro_panel()
 	_build_wave_banner()
@@ -129,46 +147,207 @@ func _ready():
 	_build_relic_bar()
 	_build_relic_tooltip()
 	_build_relic_offer_panel()
+	game_over_panel.move_to_front()
 	_apply_safe_area()
 	_layout_side_panels()
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_refresh_reroll_btn()
 
+# ── 상단 바 ───────────────────────────────────────────────────────────────────
+func _build_top_bar() -> void:
+	var style := UITheme.box(UITheme.BARK, UITheme.WOOD, 0, 0)
+	style.border_width_bottom = 4
+	style.shadow_color = Color(UITheme.INK, 0.5)
+	style.shadow_size = 6
+	top_bar_bg.add_theme_stylebox_override("panel", style)
+
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 16.0
+	row.offset_right = -16.0
+	row.offset_bottom = -4.0
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar_bg.add_child(row)
+
+	# 체력
+	row.add_child(UITheme.icon("heart", 34))
+	health_bar = ProgressBar.new()
+	health_bar.custom_minimum_size = Vector2(170, 30)
+	health_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	health_bar.show_percentage = false
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(health_bar)
+	health_label.reparent(health_bar, false)
+	health_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_style_bar_label(health_label, 17, UITheme.CREAM)
+
+	# 골드
+	var gold_chip := PanelContainer.new()
+	gold_chip.add_theme_stylebox_override("panel", UITheme.chip())
+	gold_chip.custom_minimum_size = Vector2(112, 38)
+	gold_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gold_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gold_chip)
+	var gold_row := HBoxContainer.new()
+	gold_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gold_chip.add_child(gold_row)
+	gold_row.add_child(UITheme.icon("coin", 26))
+	gold_label.reparent(gold_row, false)
+	gold_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_bar_label(gold_label, 21, UITheme.GOLD)
+
+	# 웨이브 (오른쪽 끝)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	row.add_child(UITheme.icon("skull", 30))
+	wave_label.reparent(row, false)
+	_style_bar_label(wave_label, 23, UITheme.CREAM)
+
+
+func _style_bar_label(lbl: Label, font_size: int, color: Color) -> void:
+	lbl.add_theme_font_override("font", UITheme.font(800))
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", UITheme.INK)
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+# ── 유닛 정보 패널 ─────────────────────────────────────────────────────────────
+func _build_unit_info_panel() -> void:
+	unit_info_panel.add_theme_stylebox_override("panel", UITheme.panel())
+	unit_name_label.add_theme_font_override("font", UITheme.font(800))
+	unit_name_label.add_theme_font_size_override("font_size", 19)
+	unit_name_label.clip_text = true
+	unit_name_label.offset_top = 8.0
+	unit_name_label.offset_bottom = 36.0
+
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 14.0
+	box.offset_right = -14.0
+	box.offset_top = 34.0
+	box.offset_bottom = -62.0
+	box.add_theme_constant_override("separation", 4)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	unit_info_panel.add_child(box)
+	unit_stats_box = box
+
+	unit_stars_label = UITheme.label("★", 18, UITheme.GOLD)
+	unit_stars_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(unit_stars_label)
+
+	unit_tags_row = HBoxContainer.new()
+	unit_tags_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	unit_tags_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(unit_tags_row)
+	box.add_child(HSeparator.new())
+
+	for stat in [
+		["hp", "heart", "체력"], ["damage", "attack", "공격"], ["speed", "speed", "공속"],
+		["range", "range", "사거리"], ["area", "area", "광역"],
+	]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(UITheme.icon(stat[1], 18))
+		var caption := UITheme.label(stat[2], 14, UITheme.MUTED)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(caption)
+		var bonus := UITheme.label("", 13, Color("a5d86a"), 700)
+		row.add_child(bonus)
+		var value := UITheme.label("", 15, UITheme.CREAM, 700)
+		row.add_child(value)
+		box.add_child(row)
+		stat_rows[stat[0]] = {"row": row, "value": value, "bonus": bonus}
+
+	UITheme.style_button(sell_button, UITheme.BERRY)
+	sell_label = UITheme.add_icon_text(sell_button, "coin", "판매", 16, 22)
+	sell_button.offset_left = 14.0
+	sell_button.offset_right = -14.0
+	sell_button.offset_top = -56.0
+	sell_button.offset_bottom = -12.0
+
+
+# ── 시너지 패널 ────────────────────────────────────────────────────────────────
+func _build_synergy_panel() -> void:
+	synergy_bg.add_theme_stylebox_override("panel", UITheme.panel())
+	synergy_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 14.0
+	box.offset_right = -14.0
+	box.offset_top = 10.0
+	box.offset_bottom = -10.0
+	box.add_theme_constant_override("separation", 5)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	synergy_bg.add_child(box)
+	box.add_child(UITheme.label("시너지", 16, UITheme.GOLD, 800))
+	for tag in UITheme.TAG_NAMES.size():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(UITheme.icon(UITheme.TAG_ICONS[tag], 21))
+		row.add_child(UITheme.label(UITheme.TAG_NAMES[tag], 14, UITheme.CREAM, 700))
+		var count := UITheme.label("", 14, UITheme.MUTED)
+		count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(count)
+		var effect := UITheme.label(SYNERGY_EFFECTS[tag] + "↑", 13, UITheme.TAG_COLORS[tag], 700)
+		row.add_child(effect)
+		box.add_child(row)
+		synergy_rows.append({"row": row, "count": count, "effect": effect})
+	_on_synergy_updated({})
+
+
+# ── 게임 오버 패널 ─────────────────────────────────────────────────────────────
 func _build_run_result_ui():
-	run_stats_label = Label.new()
+	game_over_panel.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.INK, 0.8), UITheme.INK, 0, 0))
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	game_over_panel.add_child(center)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.panel(UITheme.WOOD, 28))
+	center.add_child(card)
+	var vbox := VBoxContainer.new()
+	vbox.custom_minimum_size = Vector2(360, 0)
+	vbox.add_theme_constant_override("separation", 14)
+	card.add_child(vbox)
+
+	game_over_panel.get_node("Label").queue_free()
+	vbox.add_child(UITheme.title("오두막이 무너졌어요", 32, Color("f2857a")))
+	final_wave_label.reparent(vbox, false)
+	final_wave_label.add_theme_font_override("font", UITheme.font(700))
+	final_wave_label.add_theme_font_size_override("font_size", 22)
+	run_stats_label = UITheme.label("", 17, UITheme.MUTED)
 	run_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	run_stats_label.text = ""
-	run_stats_label.anchor_left   = 0.5
-	run_stats_label.anchor_right  = 0.5
-	run_stats_label.anchor_top    = 0.5
-	run_stats_label.anchor_bottom = 0.5
-	run_stats_label.offset_left   = -200.0
-	run_stats_label.offset_top    = -38.0
-	run_stats_label.offset_right  = 200.0
-	run_stats_label.offset_bottom = -8.0
-	game_over_panel.add_child(run_stats_label)
+	vbox.add_child(run_stats_label)
+
+	var restart_button: Button = game_over_panel.get_node("RestartButton")
+	restart_button.reparent(vbox, false)
+	restart_button.text = "다시 도전"
+	restart_button.custom_minimum_size = Vector2(0, 56)
+	restart_button.add_theme_font_size_override("font_size", 21)
+	UITheme.style_button(restart_button, UITheme.LEAF)
 
 	return_lobby_button = Button.new()
 	return_lobby_button.text = "로비로 돌아가기"
+	return_lobby_button.custom_minimum_size = Vector2(0, 46)
 	return_lobby_button.pressed.connect(_on_return_lobby_pressed)
-	return_lobby_button.anchor_left   = 0.5
-	return_lobby_button.anchor_right  = 0.5
-	return_lobby_button.anchor_top    = 0.5
-	return_lobby_button.anchor_bottom = 0.5
-	return_lobby_button.offset_left   = -100.0
-	return_lobby_button.offset_top    = 54.0
-	return_lobby_button.offset_right  = 100.0
-	return_lobby_button.offset_bottom = 98.0
-	game_over_panel.add_child(return_lobby_button)
+	vbox.add_child(return_lobby_button)
 
 func _process(delta):
 	if prep_timer > 0:
 		prep_timer -= delta
 		var secs := int(ceil(prep_timer))
 		if intro_panel and intro_panel.visible:
-			intro_countdown_label.text = "침략까지  %d 초" % secs
+			intro_countdown_label.text = "%d초" % secs
 		if mini_pill and mini_pill.visible and mini_pill_countdown:
-			mini_pill_countdown.text = "⏱  %d초" % secs
+			mini_pill_countdown.text = "%d초" % secs
 		# 3초 후 미니 필로 축소
 		if _prep_shrink_timer > 0:
 			_prep_shrink_timer -= delta
@@ -179,6 +358,8 @@ func _process(delta):
 		_update_unit_info_display(current_info_unit)
 
 func show_unit_info(unit: Unit, is_selected: bool = false):
+	if unit != current_info_unit:
+		_show_unit_tags(unit)
 	current_info_unit = unit
 	unit_info_panel.show()
 	sell_button.visible = is_selected and not unit.is_mirror_clone
@@ -206,98 +387,81 @@ func _on_sell_button_pressed():
 		hide_unit_info()
 
 func _update_unit_info_display(unit: Unit):
-	var tag_names := ["자연", "수호", "독", "연쇄", "음악", "야수"]
+	unit_name_label.text = unit.unit_name
+	unit_stars_label.text = "★".repeat(unit.stars) + "☆".repeat(3 - unit.stars)
+	_set_stat("hp", "%d / %d" % [int(unit.current_health), int(unit.max_health)])
+	_set_stat("damage", "%.1f" % (unit.attack_damage * unit.damage_multiplier), unit.damage_multiplier)
+	_set_stat("speed", "%.1f" % (unit.attack_speed * unit.speed_multiplier), unit.speed_multiplier)
+	_set_stat("range", "%.1f" % unit.attack_range)
+	_set_stat("area", "%.1f" % unit.get_area_radius())
+	stat_rows["area"].row.visible = unit.get_area_radius() > 0.0
+	sell_label.text = "판매  +%d" % unit.get_sell_value()
 
-	unit_name_label.text = "%s (%d★)" % [unit.unit_name, unit.stars]
+func _set_stat(key: String, value: String, multiplier: float = 1.0) -> void:
+	stat_rows[key].value.text = value
+	stat_rows[key].bonus.text = "+%d%%" % roundi((multiplier - 1.0) * 100) if multiplier > 1.0 else ""
 
-	var tag_str := ""
+func _show_unit_tags(unit: Unit) -> void:
+	for c in unit_tags_row.get_children():
+		c.queue_free()
 	for tag in unit.tags:
-		if not tag_str.is_empty():
-			tag_str += " · "
-		tag_str += tag_names[tag]
-
-	var stats := "태그: %s\n" % tag_str
-	stats += "\nHP: %d / %d\n" % [int(unit.current_health), int(unit.max_health)]
-	stats += "공격: %.1f" % (unit.attack_damage * unit.damage_multiplier)
-	if unit.damage_multiplier > 1.0:
-		stats += " (+%d%%)" % [int((unit.damage_multiplier - 1.0) * 100)]
-	stats += "\n속도: %.1f" % (unit.attack_speed * unit.speed_multiplier)
-	if unit.speed_multiplier > 1.0:
-		stats += " (+%d%%)" % [int((unit.speed_multiplier - 1.0) * 100)]
-	stats += "\n사거리: %.1f" % unit.attack_range
-	if unit.get_area_radius() > 0.0:
-		stats += "\n광역: %.1f" % unit.get_area_radius()
-
-	unit_stats_label.text = stats
+		unit_tags_row.add_child(UITheme.icon(UITheme.TAG_ICONS[tag], 20))
+		unit_tags_row.add_child(UITheme.label(UITheme.TAG_NAMES[tag], 14, UITheme.TAG_COLORS[tag], 700))
 
 func _on_shop_refreshed(slots: Array):
-	var tag_icons := {
-		Unit.Tag.NATURE: "🌿", Unit.Tag.GUARDIAN: "🛡", Unit.Tag.POISON: "☠",
-		Unit.Tag.CHAIN: "⚡", Unit.Tag.MUSIC: "🎵", Unit.Tag.BEAST: "🐾"
-	}
-	var tag_colors := {
-		Unit.Tag.NATURE:   Color(0.72, 1.0,  0.65),
-		Unit.Tag.GUARDIAN: Color(0.75, 0.85, 1.0),
-		Unit.Tag.POISON:   Color(0.82, 1.0,  0.78),
-		Unit.Tag.CHAIN:    Color(1.0,  1.0,  0.65),
-		Unit.Tag.MUSIC:    Color(1.0,  0.78, 1.0),
-		Unit.Tag.BEAST:    Color(1.0,  0.85, 0.65),
-	}
 	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
-	var buttons := _slot_buttons
-	for i in buttons.size():
-		if i < slots.size():
-			var item = slots[i]
-			if item.is_sold:
-				buttons[i].text = "매진"
-				buttons[i].disabled = true
-				buttons[i].modulate = Color(0.45, 0.45, 0.45)
-			else:
-				var tag_str := ""
-				for tag in item.tags:
-					tag_str += tag_icons.get(tag, "") + " "
-				buttons[i].text = "%s%s\n%d G" % [tag_str, item.name, shop_manager.get_unit_price(item)]
-				buttons[i].disabled = false
-				var primary_tag = item.tags[0] if not (item.tags as Array).is_empty() else Unit.Tag.BEAST
-				buttons[i].modulate = tag_colors.get(primary_tag, Color.WHITE)
-			buttons[i].show()
-		else:
-			buttons[i].hide()
+	for i in _slot_buttons.size():
+		var btn := _slot_buttons[i]
+		btn.visible = i < slots.size()
+		if not btn.visible:
+			continue
+		var item: Dictionary = slots[i]
+		var accent: Color = UITheme.TAG_COLORS[item.tags[0]]
+		UITheme.style_card(btn, UITheme.BARK_LIGHT.lerp(accent, 0.12), accent.darkened(0.25))
+		btn.disabled = item.is_sold
+		btn.get_node("Content").modulate.a = 0.3 if item.is_sold else 1.0
+		(btn.get_node("%Name") as Label).text = item.name
+		var tag_row: HBoxContainer = btn.get_node("%Tags")
+		for c in tag_row.get_children():
+			c.queue_free()
+		for tag in item.tags:
+			tag_row.add_child(UITheme.icon(UITheme.TAG_ICONS[tag], 20))
+		(btn.get_node("%Price") as Label).text = "매진" if item.is_sold else str(shop_manager.get_unit_price(item))
+		btn.get_node("%Coin").visible = not item.is_sold
+	_refresh_shop_prices(shop_manager.current_gold)
+
+## 살 수 없는 가격은 붉게 표시
+func _refresh_shop_prices(gold: int) -> void:
+	for btn in _slot_buttons:
+		var price: Label = btn.get_node("%Price")
+		var affordable := price.text.to_int() <= gold
+		price.add_theme_color_override("font_color", UITheme.GOLD if affordable else Color("ff9d8f"))
 
 func _on_synergy_updated(synergies: Dictionary):
-	# Tag order matches Unit.Tag enum: NATURE=0, GUARDIAN=1, POISON=2, CHAIN=3, MUSIC=4, BEAST=5
-	var icons   := ["🌿", "🛡", "☠", "⚡", "🎵", "🐾"]
-	var names   := ["자연", "수호", "독", "연쇄", "음악", "야수"]
-	var effects := ["+슬로우", "+공격", "+독뎀", "+연쇄", "+공속", "+공뎀"]
-	var colors  := ["#88dd88", "#88aaff", "#aaee88", "#ffee55", "#ee88ff", "#ffaa55"]
-	var thresh  := SkillTree.get_synergy_threshold()
-
-	var text := "[b][ 시너지 ][/b]\n"
-	for t in range(6):
-		var count: int = synergies.get(t, {}).get("count", 0)
-		var req := 1 if t == Unit.Tag.MUSIC else thresh
+	var thresh := SkillTree.get_synergy_threshold()
+	for tag in synergy_rows.size():
+		var count: int = synergies.get(tag, {}).get("count", 0)
+		var req := 1 if tag == Unit.Tag.MUSIC else thresh
 		var active := count >= req
-		if active:
-			text += "[color=%s]%s %s  %d/%d  ✓  %s[/color]\n" % [
-				colors[t], icons[t], names[t], count, req, effects[t]
-			]
-		else:
-			text += "[color=#555555]%s %s  %d/%d[/color]\n" % [
-				icons[t], names[t], count, req
-			]
-	synergy_label.text = text
+		synergy_rows[tag].count.text = "%d/%d" % [count, req]
+		synergy_rows[tag].effect.visible = active
+		synergy_rows[tag].row.modulate.a = 1.0 if active else (0.85 if count > 0 else 0.55)
 	_refresh_unit_slot_label()
 
 func _update_health(current: float, max_health: float):
-	health_label.text = "HP: %d / %d" % [int(current), int(max_health)]
+	health_label.text = "%d / %d" % [int(current), int(max_health)]
+	health_bar.max_value = max_health
+	health_bar.value = current
 
 func _update_gold(current_gold: int):
-	gold_label.text = "💰 %d" % current_gold
+	gold_label.text = str(current_gold)
+	_refresh_shop_prices(current_gold)
 	_refresh_level_up_btn(current_gold)
 	_refresh_reroll_btn()
 
 func _on_wave_started(wave: int):
-	wave_label.text = "Wave: %d" % wave
+	_current_wave = wave
+	wave_label.text = "웨이브 %d" % wave
 	prep_timer = 0
 	_prep_shrink_timer = 0
 	if enemy_counter_pill:
@@ -337,7 +501,7 @@ func _on_prep_started(wave: int, duration: float, hint: String):
 		mini_pill.hide()
 	if intro_panel:
 		intro_instruction_label.visible = (wave == 1)
-		intro_countdown_label.text = "침략까지  %d 초" % int(ceil(duration))
+		intro_countdown_label.text = "%d초" % int(ceil(duration))
 		if intro_hint_label:
 			intro_hint_label.text = hint
 			intro_hint_label.visible = not hint.is_empty()
@@ -352,7 +516,7 @@ func _show_game_over():
 		relic_offer_panel.hide()
 		get_tree().paused = false
 	game_over_panel.show()
-	final_wave_label.text = "Wave %s 까지 생존!" % wave_label.text.split(": ")[1]
+	final_wave_label.text = "웨이브 %d까지 생존!" % _current_wave
 	if run_stats_label:
 		run_stats_label.text = "결과 집계 중..."
 	_fade_out_bgm()
@@ -360,8 +524,8 @@ func _show_game_over():
 
 func _on_run_ended(waves: int, kills: int, essence: int):
 	if run_stats_label:
-		run_stats_label.text = "처치: %d마리  |  획득 정수: 💎%d" % [kills, essence]
-	final_wave_label.text = "Wave %d 까지 생존!" % waves
+		run_stats_label.text = "처치 %d마리   ·   획득 정수 %d" % [kills, essence]
+	final_wave_label.text = "웨이브 %d까지 생존!" % waves
 
 func _on_return_lobby_pressed():
 	get_tree().paused = false
@@ -376,15 +540,9 @@ func _build_intro_panel() -> void:
 	intro_panel.anchor_bottom = 0.5
 	intro_panel.offset_left   = -210.0
 	intro_panel.offset_right  =  210.0
-	intro_panel.offset_top    = -145.0
-	intro_panel.offset_bottom =  135.0
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.07, 0.14, 0.93)
-	style.border_color = Color(0.65, 0.5, 0.1)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	intro_panel.add_theme_stylebox_override("panel", style)
+	intro_panel.offset_top    = -150.0
+	intro_panel.offset_bottom =  150.0
+	intro_panel.add_theme_stylebox_override("panel", UITheme.panel())
 	intro_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var margin := MarginContainer.new()
@@ -400,32 +558,16 @@ func _build_intro_panel() -> void:
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	margin.add_child(vbox)
 
-	# 타이틀
-	var title := Label.new()
-	title.text = "⚔  요새를 지켜라!"
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
-
+	vbox.add_child(UITheme.title("오두막을 지켜라!", 30))
 	vbox.add_child(HSeparator.new())
 
 	# 안내 문구 (웨이브 1 전용)
 	intro_instruction_label = Label.new()
 	intro_instruction_label.text = "상점에서 유닛을 구매한 뒤\n적의 경로 옆 땅에 배치하세요"
 	intro_instruction_label.add_theme_font_size_override("font_size", 18)
-	intro_instruction_label.add_theme_color_override("font_color", Color(0.82, 0.9, 1.0))
 	intro_instruction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	intro_instruction_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(intro_instruction_label)
-
-	# 경고
-	var warn := Label.new()
-	warn.text = "⚠  적군 접근 중..."
-	warn.add_theme_font_size_override("font_size", 16)
-	warn.add_theme_color_override("font_color", Color(1.0, 0.42, 0.32))
-	warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(warn)
 
 	# 웨이브 유형 힌트 (특수 웨이브 시만 표시)
 	intro_hint_label = Label.new()
@@ -437,18 +579,21 @@ func _build_intro_panel() -> void:
 	vbox.add_child(intro_hint_label)
 
 	# 카운트다운
-	intro_countdown_label = Label.new()
-	intro_countdown_label.text = "침략까지  -- 초"
-	intro_countdown_label.add_theme_font_size_override("font_size", 26)
-	intro_countdown_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.45))
-	intro_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(intro_countdown_label)
+	var countdown_row := HBoxContainer.new()
+	countdown_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	countdown_row.add_theme_constant_override("separation", 10)
+	countdown_row.add_child(UITheme.icon("enemy", 32))
+	countdown_row.add_child(UITheme.label("침략까지", 18, UITheme.MUTED))
+	intro_countdown_label = UITheme.title("--초", 28)
+	countdown_row.add_child(intro_countdown_label)
+	vbox.add_child(countdown_row)
 
 	# 스킵 버튼
 	var skip_btn := Button.new()
 	skip_btn.text = "준비 완료!"
-	skip_btn.custom_minimum_size = Vector2(0, 50)
-	skip_btn.add_theme_font_size_override("font_size", 18)
+	skip_btn.custom_minimum_size = Vector2(0, 54)
+	skip_btn.add_theme_font_size_override("font_size", 20)
+	UITheme.style_button(skip_btn, UITheme.LEAF)
 	skip_btn.pressed.connect(_on_intro_skip_pressed)
 	vbox.add_child(skip_btn)
 
@@ -457,58 +602,41 @@ func _build_intro_panel() -> void:
 	_build_mini_pill()
 
 func _build_mini_pill() -> void:
-	mini_pill = PanelContainer.new()
+	mini_pill = _make_top_pill(UITheme.GOLD.darkened(0.3))
 	mini_pill.mouse_filter = Control.MOUSE_FILTER_PASS
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.07, 0.14, 0.90)
-	style.border_color = Color(0.65, 0.5, 0.1)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(20)
-	mini_pill.add_theme_stylebox_override("panel", style)
-
-	# 상단 중앙의 오른쪽 절반 (map_name_label과 겹치지 않도록)
-	mini_pill.anchor_left   = 0.5
-	mini_pill.anchor_right  = 0.5
-	mini_pill.anchor_top    = 0.0
-	mini_pill.anchor_bottom = 0.0
-	mini_pill.offset_left   =  10.0
-	mini_pill.offset_right  =  200.0
-	mini_pill.offset_top    =  8.0
-	mini_pill.offset_bottom =  52.0
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left",   12)
-	margin.add_theme_constant_override("margin_right",  12)
-	margin.add_theme_constant_override("margin_top",    4)
-	margin.add_theme_constant_override("margin_bottom", 4)
-	mini_pill.add_child(margin)
-
-	var hbox := HBoxContainer.new()
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 10)
-	margin.add_child(hbox)
-
-	mini_pill_countdown = Label.new()
-	mini_pill_countdown.text = "⏱  --초"
-	mini_pill_countdown.add_theme_font_size_override("font_size", 17)
-	mini_pill_countdown.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	var hbox: HBoxContainer = mini_pill.get_child(0)
+	hbox.add_child(UITheme.icon("timer", 24))
+	mini_pill_countdown = UITheme.label("--초", 18, UITheme.GOLD, 800)
+	mini_pill_countdown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(mini_pill_countdown)
 
-	var sep := VSeparator.new()
-	sep.custom_minimum_size = Vector2(1, 20)
-	hbox.add_child(sep)
-
 	var skip_btn := Button.new()
-	skip_btn.text = "완료"
-	skip_btn.flat = true
-	skip_btn.add_theme_font_size_override("font_size", 16)
-	skip_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
+	skip_btn.text = "시작"
+	skip_btn.custom_minimum_size = Vector2(66, 34)
+	skip_btn.add_theme_font_size_override("font_size", 15)
+	UITheme.style_button(skip_btn, UITheme.LEAF)
 	skip_btn.pressed.connect(_on_intro_skip_pressed)
 	hbox.add_child(skip_btn)
 
 	control.add_child(mini_pill)
 	mini_pill.hide()
+
+
+## 상단 중앙의 오른쪽 절반에 놓이는 알약형 표시 (map_name_label과 겹치지 않는 위치)
+func _make_top_pill(border: Color) -> PanelContainer:
+	var pill := PanelContainer.new()
+	pill.add_theme_stylebox_override("panel", UITheme.chip(border))
+	pill.anchor_left  = 0.5
+	pill.anchor_right = 0.5
+	pill.offset_left   = 10.0
+	pill.offset_right  = 190.0
+	pill.offset_top    = 8.0
+	pill.offset_bottom = 52.0
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 8)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(hbox)
+	return pill
 
 func _shrink_to_mini_pill() -> void:
 	if not intro_panel or not mini_pill:
@@ -537,68 +665,34 @@ func _on_intro_skip_pressed() -> void:
 
 # ── 적 수 카운터 필 ────────────────────────────────────────────────────────────
 func _build_enemy_counter() -> void:
-	enemy_counter_pill = PanelContainer.new()
+	enemy_counter_pill = _make_top_pill(UITheme.BERRY)
 	enemy_counter_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.04, 0.04, 0.88)
-	style.border_color = Color(0.9, 0.35, 0.2)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(18)
-	enemy_counter_pill.add_theme_stylebox_override("panel", style)
-
-	# 상단 중앙의 오른쪽 절반 (mini_pill과 같은 위치, 전투 중에만 표시)
-	enemy_counter_pill.anchor_left   = 0.5
-	enemy_counter_pill.anchor_right  = 0.5
-	enemy_counter_pill.anchor_top    = 0.0
-	enemy_counter_pill.anchor_bottom = 0.0
-	enemy_counter_pill.offset_left   =  10.0
-	enemy_counter_pill.offset_right  =  200.0
-	enemy_counter_pill.offset_top    =  8.0
-	enemy_counter_pill.offset_bottom =  52.0
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left",   14)
-	margin.add_theme_constant_override("margin_right",  14)
-	margin.add_theme_constant_override("margin_top",    4)
-	margin.add_theme_constant_override("margin_bottom", 4)
-	enemy_counter_pill.add_child(margin)
-
-	enemy_counter_label = Label.new()
-	enemy_counter_label.text = "🐛  0 / 0"
-	enemy_counter_label.add_theme_font_size_override("font_size", 17)
-	enemy_counter_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.55))
-	enemy_counter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	margin.add_child(enemy_counter_label)
-
+	var hbox: HBoxContainer = enemy_counter_pill.get_child(0)
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.add_child(UITheme.icon("enemy", 28))
+	enemy_counter_label = UITheme.label("0 / 0", 19, UITheme.CREAM, 800)
+	hbox.add_child(enemy_counter_label)
 	control.add_child(enemy_counter_pill)
 	enemy_counter_pill.hide()
-
 
 func _on_wave_enemy_count_changed(remaining: int, total: int) -> void:
 	if not enemy_counter_label:
 		return
-	enemy_counter_label.text = "🐛  %d / %d" % [remaining, total]
+	enemy_counter_label.text = "%d / %d" % [remaining, total]
 
 
 # ── 웨이브 시작 배너 (B) ───────────────────────────────────────────────────────
 func _build_wave_banner() -> void:
 	wave_banner_panel = Panel.new()
 	wave_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.55, 0.08, 0.04, 0.92)
-	style.border_color = Color(1.0, 0.5, 0.2)
-	style.border_width_top    = 2
-	style.border_width_bottom = 2
+	var style := UITheme.box(Color(UITheme.BERRY.darkened(0.35), 0.93), UITheme.GOLD, 0, 0)
+	style.border_width_top = 4
+	style.border_width_bottom = 4
 	wave_banner_panel.add_theme_stylebox_override("panel", style)
 
-	wave_banner_label = Label.new()
+	wave_banner_label = UITheme.title("", 42)
 	wave_banner_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	wave_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wave_banner_label.vertical_alignment   = VERTICAL_ALIGNMENT_CENTER
-	wave_banner_label.add_theme_font_size_override("font_size", 38)
-	wave_banner_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.3))
+	wave_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	wave_banner_panel.add_child(wave_banner_label)
 
 	control.add_child(wave_banner_panel)
@@ -610,7 +704,7 @@ func _show_wave_banner(wave: int) -> void:
 	var vp_size := get_viewport().get_visible_rect().size
 	wave_banner_panel.size    = Vector2(vp_size.x, 88)
 	wave_banner_panel.position = Vector2(-vp_size.x, vp_size.y * 0.5 - 44)
-	wave_banner_label.text    = "⚠   WAVE %d   침략 시작!" % wave
+	wave_banner_label.text    = "웨이브 %d   침략 시작!" % wave
 	wave_banner_panel.modulate.a = 1.0
 	wave_banner_panel.show()
 
@@ -627,25 +721,16 @@ func _on_restart_button_pressed():
 
 # ── 골드 부족 토스트 (C) ────────────────────────────────────────────────────────
 func _build_no_gold_toast() -> void:
-	no_gold_toast = Label.new()
-	no_gold_toast.text = "💰 Gold 부족!"
-	no_gold_toast.add_theme_font_size_override("font_size", 21)
-	no_gold_toast.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35))
-	no_gold_toast.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	no_gold_toast.add_theme_constant_override("shadow_offset_x", 1)
-	no_gold_toast.add_theme_constant_override("shadow_offset_y", 1)
+	no_gold_toast = UITheme.title("골드가 부족해요", 24, Color("ff9d8f"))
 	no_gold_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	no_gold_toast.modulate.a = 0.0
-	# 상점(오른쪽 패널) 상단 근처에 표시
-	no_gold_toast.anchor_left   = 1.0
-	no_gold_toast.anchor_right  = 1.0
-	no_gold_toast.anchor_top    = 0.0
-	no_gold_toast.anchor_bottom = 0.0
-	no_gold_toast.offset_left   = -155.0
-	no_gold_toast.offset_right  = -10.0
-	no_gold_toast.offset_top    = 30.0
-	no_gold_toast.offset_bottom = 58.0
-	no_gold_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 상단 바 바로 아래 중앙에 표시
+	no_gold_toast.anchor_left   = 0.5
+	no_gold_toast.anchor_right  = 0.5
+	no_gold_toast.offset_left   = -200.0
+	no_gold_toast.offset_right  = 200.0
+	no_gold_toast.offset_top    = 76.0
+	no_gold_toast.offset_bottom = 112.0
 	control.add_child(no_gold_toast)
 
 func _on_not_enough_gold() -> void:
@@ -653,7 +738,7 @@ func _on_not_enough_gold() -> void:
 		return
 	if no_gold_tween:
 		no_gold_tween.kill()
-	no_gold_toast.text = "💰 Gold 부족!"
+	no_gold_toast.text = "골드가 부족해요"
 	no_gold_toast.modulate.a = 1.0
 	no_gold_tween = create_tween()
 	no_gold_tween.tween_interval(0.8)
@@ -669,11 +754,11 @@ func _on_relic_gold_shown(amount: int, icon: String) -> void:
 	lbl.add_theme_constant_override("shadow_offset_x", 1)
 	lbl.add_theme_constant_override("shadow_offset_y", 1)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 골드 레이블(offset_left≈210, top≈10) 바로 아래에서 시작해 위로 올라가며 페이드
+	# 골드 표시 바로 아래에서 시작해 위로 올라가며 페이드
 	lbl.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	lbl.offset_left  = 215.0
+	lbl.offset_left  = 270.0
 	lbl.offset_top   = 50.0
-	lbl.offset_right = 310.0
+	lbl.offset_right = 365.0
 	lbl.offset_bottom = 74.0
 	control.add_child(lbl)
 	var tw := lbl.create_tween()
@@ -692,8 +777,8 @@ func _on_start_button_pressed():
 
 # ── 기지 레벨 UI ──────────────────────────────────────────────────────────────
 func _build_shop_slots() -> void:
-	shop_slots_container.add_theme_constant_override("separation", 5)
-	reroll_button.custom_minimum_size.y = 44
+	shop_bg.add_theme_stylebox_override("panel", UITheme.panel())
+	shop_slots_container.add_theme_constant_override("separation", 6)
 	for child in shop_slots_container.get_children():
 		if child.name.begins_with("Slot"):
 			_slot_buttons.append(child)
@@ -701,46 +786,81 @@ func _build_shop_slots() -> void:
 	for i in range(_slot_buttons.size(), MAX_SHOP_SLOTS):
 		var btn := Button.new()
 		btn.name = "Slot%d" % (i + 1)
-		btn.add_theme_font_size_override("font_size", 15)
 		btn.pressed.connect(shop_manager.buy_unit_from_slot.bind(i))
 		btn.hide()
 		shop_slots_container.add_child(btn)
 		_slot_buttons.append(btn)
 	for btn in _slot_buttons:
-		btn.custom_minimum_size.y = 60 # 7칸이 모두 들어가는 높이
+		btn.custom_minimum_size.y = 64 # 7칸이 모두 들어가는 높이
+		_build_slot_content(btn)
 
 
-func _build_base_level_ui() -> void:
-	# 상점 패널 맨 위: [기지 레벨 | 유닛 수] / [레벨업]
+## 상점 카드: 위에 이름, 아래에 태그 아이콘과 가격
+func _build_slot_content(btn: Button) -> void:
+	var box := VBoxContainer.new()
+	box.name = "Content"
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 10.0
+	box.offset_right = -10.0
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 1)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(box)
+
+	var name_lbl := UITheme.label("", 15, UITheme.CREAM, 700)
+	name_lbl.name = "Name"
+	name_lbl.clip_text = true
+	box.add_child(name_lbl)
+
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(row)
+	var tag_row := HBoxContainer.new()
+	tag_row.name = "Tags"
+	tag_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tag_row)
+	var coin := UITheme.icon("coin", 18)
+	coin.name = "Coin"
+	row.add_child(coin)
+	var price := UITheme.label("", 17, UITheme.GOLD, 800)
+	price.name = "Price"
+	row.add_child(price)
 
-	base_level_label = Label.new()
-	base_level_label.text = "🏰 Lv.1"
-	base_level_label.add_theme_font_size_override("font_size", 15)
-	base_level_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.5))
+	for n: Node in [name_lbl, tag_row, coin, price]:
+		n.owner = btn
+		n.unique_name_in_owner = true
+
+func _build_base_level_ui() -> void:
+	# 상점 패널 맨 위: [기지 레벨 | 유닛 수] / [레벨업 | 리롤]
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UITheme.icon("cabin", 24))
+	base_level_label = UITheme.label("Lv.1", 17, UITheme.GOLD, 800)
 	base_level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	base_level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(base_level_label)
-
-	unit_slot_label = Label.new()
-	unit_slot_label.text = "유닛: 0/8"
-	unit_slot_label.add_theme_font_size_override("font_size", 14)
-	unit_slot_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
-	unit_slot_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UITheme.icon("units", 22))
+	unit_slot_label = UITheme.label("0/8", 16, UITheme.CREAM, 700)
 	row.add_child(unit_slot_label)
 
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
 	level_up_btn = Button.new()
-	level_up_btn.text = "레벨업"
-	level_up_btn.add_theme_font_size_override("font_size", 15)
-	level_up_btn.custom_minimum_size = Vector2(0, 44)
 	level_up_btn.pressed.connect(_on_level_up_pressed)
+	UITheme.style_button(level_up_btn, UITheme.LEAF)
+	actions.add_child(level_up_btn)
+	reroll_button.reparent(actions, false)
+	for btn: Button in [level_up_btn, reroll_button]:
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 58)
+		btn.add_theme_font_size_override("font_size", 15)
+		btn.add_theme_constant_override("line_spacing", -2)
+		btn.clip_text = true
 
 	shop_slots_container.add_child(row)
 	shop_slots_container.move_child(row, 0)
-	shop_slots_container.add_child(level_up_btn)
-	shop_slots_container.move_child(level_up_btn, 1)
-
+	shop_slots_container.add_child(actions)
+	shop_slots_container.move_child(actions, 1)
 
 func _on_level_up_pressed() -> void:
 	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
@@ -750,7 +870,7 @@ func _on_level_up_pressed() -> void:
 
 func _on_base_level_changed(level: int) -> void:
 	if base_level_label:
-		base_level_label.text = "🏰 Lv.%d" % level
+		base_level_label.text = "Lv.%d" % level
 	_refresh_level_up_btn_from_shop(level)
 	_refresh_unit_slot_label()
 
@@ -775,12 +895,12 @@ func _refresh_level_up_btn_from_shop(level: int) -> void:
 
 func _update_level_up_btn_state(level: int, gold: int) -> void:
 	if level >= 5:
-		level_up_btn.text = "최고 레벨"
+		level_up_btn.text = "최고\n레벨"
 		level_up_btn.disabled = true
 		return
 	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
 	var cost: int = shop_manager.LEVEL_UP_COSTS[level - 1]
-	level_up_btn.text = "레벨업  [%dG]" % cost
+	level_up_btn.text = "레벨업\n%dG" % cost
 	level_up_btn.disabled = gold < cost
 
 
@@ -792,11 +912,11 @@ func _refresh_unit_slot_label() -> void:
 		return
 	var max_u: int = shop_manager.get_max_units()
 	var cur_u: int = UnitManager.count_units()
-	unit_slot_label.text = "유닛: %d/%d" % [cur_u, max_u]
+	unit_slot_label.text = "%d/%d" % [cur_u, max_u]
 	if cur_u >= max_u:
-		unit_slot_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		unit_slot_label.add_theme_color_override("font_color", Color("f2857a"))
 	else:
-		unit_slot_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
+		unit_slot_label.add_theme_color_override("font_color", UITheme.CREAM)
 
 
 func _on_unit_slots_full() -> void:
@@ -804,7 +924,7 @@ func _on_unit_slots_full() -> void:
 		return
 	if no_gold_tween:
 		no_gold_tween.kill()
-	no_gold_toast.text = "🔒 유닛 슬롯 가득!"
+	no_gold_toast.text = "유닛 자리가 가득 찼어요"
 	no_gold_toast.modulate.a = 1.0
 	no_gold_tween = create_tween()
 	no_gold_tween.tween_interval(0.8)
@@ -879,6 +999,9 @@ func _on_wave_finished_bgm(_wave: int) -> void:
 
 # ── Safe Area ─────────────────────────────────────────────────────────────────
 func _apply_safe_area() -> void:
+	# 데스크톱에서는 화면 전체 기준 값이라 창 위쪽에 빈 띠가 생긴다
+	if not OS.has_feature("mobile"):
+		return
 	var screen_size := Vector2(DisplayServer.screen_get_size())
 	if screen_size.x == 0 or screen_size.y == 0:
 		return
@@ -925,10 +1048,10 @@ func _layout_shop_panel() -> void:
 	shop_slots_container.anchor_right = 1.0
 	shop_slots_container.anchor_top = 0.0
 	shop_slots_container.anchor_bottom = 1.0
-	shop_slots_container.offset_left = -panel_width + 6.0
-	shop_slots_container.offset_right = -right_margin - 2.0
-	shop_slots_container.offset_top = panel_top + 8.0
-	shop_slots_container.offset_bottom = -10.0
+	shop_slots_container.offset_left = shop_bg.offset_left + 10.0
+	shop_slots_container.offset_right = shop_bg.offset_right - 10.0
+	shop_slots_container.offset_top = panel_top + 9.0
+	shop_slots_container.offset_bottom = -18.0
 	shop_slots_container.clip_contents = true
 
 	for c in shop_slots_container.get_children():
@@ -951,7 +1074,7 @@ func _layout_left_panels() -> void:
 	unit_info_panel.offset_bottom = panel_top + panel_height
 
 	# Keep the synergy panel docked at the lower-left and avoid overlap on short viewports.
-	var synergy_height: float = 224.0
+	var synergy_height: float = 214.0
 	synergy_bg.offset_top = -synergy_height - 12.0
 	synergy_bg.offset_bottom = -12.0
 
@@ -987,22 +1110,21 @@ func _notification(what: int) -> void:
 
 # ── 맵 이름 라벨 (상단 바 중앙) ────────────────────────────────────────────────
 func _build_map_name_label() -> void:
-	map_name_label = Label.new()
-	map_name_label.anchor_left   = 0.5
-	map_name_label.anchor_right  = 0.5
-	map_name_label.anchor_top    = 0.0
-	map_name_label.anchor_bottom = 0.0
-	map_name_label.offset_left   = -260.0
-	map_name_label.offset_right  =  -10.0
-	map_name_label.offset_top    =  10.0
-	map_name_label.offset_bottom =  54.0
-	map_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	map_name_label.vertical_alignment   = VERTICAL_ALIGNMENT_CENTER
-	map_name_label.add_theme_font_size_override("font_size", 20)
-	map_name_label.add_theme_color_override("font_color", Color(0.82, 1.0, 0.72))
-	map_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	map_name_label.text = "🌿  초원"
-	control.add_child(map_name_label)
+	var row := HBoxContainer.new()
+	row.anchor_left   = 0.5
+	row.anchor_right  = 0.5
+	row.offset_left   = -190.0
+	row.offset_right  =  -10.0
+	row.offset_top    =  8.0
+	row.offset_bottom =  52.0
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_icon = UITheme.icon(STAGE_ICONS[0], 28)
+	row.add_child(map_icon)
+	map_name_label = UITheme.label("초원", 20, UITheme.CREAM, 800)
+	row.add_child(map_name_label)
+	control.add_child(row)
 
 # ── 스테이지 전환 오버레이 ──────────────────────────────────────────────────────
 func _build_stage_overlay() -> void:
@@ -1014,7 +1136,7 @@ func _build_stage_overlay() -> void:
 	control.add_child(stage_overlay)
 
 	# 스테이지 이름 배너 (전환 중 표시)
-	stage_banner_label = Label.new()
+	stage_banner_label = UITheme.title("", 44)
 	stage_banner_label.anchor_left   = 0.5
 	stage_banner_label.anchor_right  = 0.5
 	stage_banner_label.anchor_top    = 0.5
@@ -1025,21 +1147,20 @@ func _build_stage_overlay() -> void:
 	stage_banner_label.offset_bottom =  36.0
 	stage_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stage_banner_label.vertical_alignment   = VERTICAL_ALIGNMENT_CENTER
-	stage_banner_label.add_theme_font_size_override("font_size", 34)
-	stage_banner_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.65))
 	stage_banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage_banner_label.modulate.a = 0.0
 	control.add_child(stage_banner_label)
 
 func _on_stage_changing(stage_idx: int, stage_name: String, stage_icon: String) -> void:
-	stage_banner_label.text = "%s  %s" % [stage_icon, stage_name]
+	stage_banner_label.text = stage_name
 	var t := create_tween()
 	t.tween_property(stage_overlay, "color:a", 0.92, 0.35)
 	t.parallel().tween_property(stage_banner_label, "modulate:a", 1.0, 0.30)
 
 func _on_stage_changed(stage_idx: int, stage_name: String, stage_icon: String) -> void:
 	if map_name_label:
-		map_name_label.text = "%s  %s" % [stage_icon, stage_name]
+		map_name_label.text = stage_name
+		map_icon.texture = UITheme.texture(STAGE_ICONS[stage_idx])
 	# 잠깐 배너 노출 후 페이드아웃
 	var t := create_tween()
 	t.tween_interval(0.20)
@@ -1049,21 +1170,11 @@ func _on_stage_changed(stage_idx: int, stage_name: String, stage_icon: String) -
 # ── 유닛 배치 취소 버튼 ────────────────────────────────────────────────────────
 func _build_cancel_placement_btn() -> void:
 	cancel_placement_btn = Button.new()
-	cancel_placement_btn.text = "✕  배치 취소"
+	cancel_placement_btn.text = "배치 취소"
 	cancel_placement_btn.add_theme_font_size_override("font_size", 22)
 	cancel_placement_btn.custom_minimum_size = Vector2(200, 64)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.55, 0.08, 0.06, 0.92)
-	style.border_color = Color(1.0, 0.4, 0.3)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(14)
-	cancel_placement_btn.add_theme_stylebox_override("normal", style)
-	var style_h := style.duplicate() as StyleBoxFlat
-	style_h.bg_color = Color(0.72, 0.12, 0.08, 0.95)
-	cancel_placement_btn.add_theme_stylebox_override("hover",   style_h)
-	cancel_placement_btn.add_theme_stylebox_override("pressed", style_h)
-	cancel_placement_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.85))
+	UITheme.style_button(cancel_placement_btn, UITheme.BERRY)
 
 	# 화면 하단 중앙
 	cancel_placement_btn.anchor_left   = 0.5
@@ -1109,17 +1220,12 @@ func _build_relic_bar() -> void:
 	container.anchor_right  = 0.0
 	container.anchor_top    = 0.0
 	container.anchor_bottom = 0.0
-	container.offset_left   = 6.0
+	container.offset_left   = 12.0
 	container.offset_right  = 300.0
-	container.offset_top    = 68.0
-	container.offset_bottom = 148.0
+	container.offset_top    = 72.0
+	container.offset_bottom = 144.0
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.05, 0.10, 0.90)
-	style.border_color = Color(1.0, 0.78, 0.1, 0.6)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
-	container.add_theme_stylebox_override("panel", style)
+	container.add_theme_stylebox_override("panel", UITheme.panel())
 	container.modulate.a = 0.0  # 유물 없으면 숨김
 	container.hide()            # 투명해도 클릭을 막으므로 함께 숨김
 
@@ -1149,7 +1255,7 @@ func _refresh_reroll_btn() -> void:
 	var shop = get_tree().root.find_child("ShopManager", true, false)
 	if not shop:
 		return
-	reroll_button.text = "리롤  [%dG]" % shop.get_reroll_price()
+	reroll_button.text = "리롤\n%dG" % shop.get_reroll_price()
 
 
 func _on_relic_obtained(relic_id: String) -> void:
@@ -1167,19 +1273,10 @@ func _on_relic_obtained(relic_id: String) -> void:
 
 	# 아이콘 버튼 (터치 가능)
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(68, 68)
+	btn.custom_minimum_size = Vector2(54, 54)
 	btn.focus_mode = Control.FOCUS_NONE
 
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.08, 0.10, 0.18, 0.95)
-	s.border_color = rarity_color
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(10)
-	btn.add_theme_stylebox_override("normal", s)
-	var s_h := s.duplicate() as StyleBoxFlat
-	s_h.bg_color = Color(0.16, 0.20, 0.32, 0.98)
-	btn.add_theme_stylebox_override("hover",   s_h)
-	btn.add_theme_stylebox_override("pressed", s_h)
+	UITheme.style_card(btn, UITheme.BARK_LIGHT, rarity_color)
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1189,7 +1286,7 @@ func _on_relic_obtained(relic_id: String) -> void:
 
 	var icon_lbl := Label.new()
 	icon_lbl.text = def["icon"]
-	icon_lbl.add_theme_font_size_override("font_size", 34)
+	icon_lbl.add_theme_font_size_override("font_size", 28)
 	icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	icon_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(icon_lbl)
@@ -1219,22 +1316,15 @@ func _on_relic_icon_pressed(relic_id: String) -> void:
 func _build_relic_tooltip() -> void:
 	relic_tooltip = Panel.new()
 	relic_tooltip.mouse_filter = Control.MOUSE_FILTER_STOP
-	# 왼쪽 하단 바 바로 위에 고정
+	# 유물 바 바로 아래, 왼쪽 패널들을 가리지 않는 위치
 	relic_tooltip.anchor_left   = 0.0
 	relic_tooltip.anchor_right  = 0.0
-	relic_tooltip.anchor_top    = 1.0
-	relic_tooltip.anchor_bottom = 1.0
-	relic_tooltip.offset_left   = 6.0
-	relic_tooltip.offset_right  = 340.0
-	relic_tooltip.offset_top    = -280.0
-	relic_tooltip.offset_bottom = -106.0
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.08, 0.16, 0.97)
-	style.border_color = Color(1.0, 0.78, 0.1)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(14)
-	relic_tooltip.add_theme_stylebox_override("panel", style)
+	relic_tooltip.anchor_top    = 0.0
+	relic_tooltip.anchor_bottom = 0.0
+	relic_tooltip.offset_left   = 218.0
+	relic_tooltip.offset_right  = 578.0
+	relic_tooltip.offset_top    = 152.0
+	relic_tooltip.offset_bottom = 302.0
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1285,7 +1375,7 @@ func _build_relic_tooltip() -> void:
 	var hint_lbl := Label.new()
 	hint_lbl.text = "탭하면 닫힘"
 	hint_lbl.add_theme_font_size_override("font_size", 12)
-	hint_lbl.add_theme_color_override("font_color", Color(0.40, 0.40, 0.45))
+	hint_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	hint_lbl.offset_left   = -100.0
@@ -1308,12 +1398,7 @@ func _show_relic_tooltip(relic_id: String) -> void:
 	var rarity_color: Color = RelicManager.RARITY_COLORS[rarity]
 
 	# 스타일 테두리 색상을 희귀도에 맞게 업데이트
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.08, 0.16, 0.97)
-	style.border_color = rarity_color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(14)
-	relic_tooltip.add_theme_stylebox_override("panel", style)
+	relic_tooltip.add_theme_stylebox_override("panel", UITheme.panel(rarity_color))
 
 	relic_tooltip.find_child("TooltipIcon",   true, false).text = def.get("icon", "?")
 	var rarity_lbl: Label = relic_tooltip.find_child("TooltipRarity", true, false)
@@ -1362,7 +1447,7 @@ func _build_relic_offer_panel() -> void:
 	relic_offer_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = Color(0.0, 0.0, 0.0, 0.82)
+	bg_style.bg_color = Color(UITheme.INK, 0.82)
 	relic_offer_panel.add_theme_stylebox_override("panel", bg_style)
 
 	var center := CenterContainer.new()
@@ -1376,17 +1461,12 @@ func _build_relic_offer_panel() -> void:
 	center.add_child(vbox)
 
 	# 제목
-	var title := Label.new()
-	title.text = "✨  유물 선택"
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
+	vbox.add_child(UITheme.title("유물 선택", 36))
 
 	var sub := Label.new()
 	sub.text = "웨이브 클리어! 유물 하나를 선택하세요."
 	sub.add_theme_font_size_override("font_size", 17)
-	sub.add_theme_color_override("font_color", Color(0.75, 0.80, 0.85))
+	sub.add_theme_color_override("font_color", UITheme.CREAM)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(sub)
 
@@ -1401,8 +1481,8 @@ func _build_relic_offer_panel() -> void:
 	var skip_btn := Button.new()
 	skip_btn.text = "건너뛰기"
 	skip_btn.add_theme_font_size_override("font_size", 16)
-	skip_btn.add_theme_color_override("font_color", Color(0.55, 0.55, 0.55))
-	skip_btn.custom_minimum_size = Vector2(140, 44)
+	skip_btn.custom_minimum_size = Vector2(180, 48)
+	skip_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	skip_btn.pressed.connect(_on_relic_skip_pressed)
 	vbox.add_child(skip_btn)
 
@@ -1437,23 +1517,19 @@ func _make_relic_offer_card(relic_id: String) -> Button:
 	var rarity_color: Color = RelicManager.RARITY_COLORS[rarity]
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(195, 240)
+	btn.custom_minimum_size = Vector2(216, 262)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.09, 0.16, 0.97)
-	style.border_color = rarity_color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	btn.add_theme_stylebox_override("normal", style)
-	var style_h := style.duplicate() as StyleBoxFlat
-	style_h.bg_color = Color(0.13, 0.17, 0.28, 0.98)
-	btn.add_theme_stylebox_override("hover",   style_h)
-	btn.add_theme_stylebox_override("pressed", style_h)
+	UITheme.style_card(btn, UITheme.BARK.lerp(rarity_color, 0.08), rarity_color, 3)
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 8)
+	vbox.alignment = BoxContainer.ALIGNMENT_BEGIN
+	vbox.offset_left = 14.0
+	vbox.offset_right = -14.0
+	vbox.offset_top = 16.0
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(vbox)
 
 	# 희귀도 배지
@@ -1480,8 +1556,9 @@ func _make_relic_offer_card(relic_id: String) -> Button:
 	# 이름
 	var name_lbl := Label.new()
 	name_lbl.text = def.get("name", relic_id)
-	name_lbl.add_theme_font_size_override("font_size", 18)
-	name_lbl.add_theme_color_override("font_color", rarity_color)
+	name_lbl.add_theme_font_override("font", UITheme.font(800))
+	name_lbl.add_theme_font_size_override("font_size", 19)
+	name_lbl.add_theme_color_override("font_color", UITheme.CREAM)
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_lbl.custom_minimum_size = Vector2(180, 0)
@@ -1491,7 +1568,7 @@ func _make_relic_offer_card(relic_id: String) -> Button:
 	var cat_lbl := Label.new()
 	cat_lbl.text = def.get("cat", "") + " 유물"
 	cat_lbl.add_theme_font_size_override("font_size", 13)
-	cat_lbl.add_theme_color_override("font_color", Color(0.50, 0.50, 0.55))
+	cat_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	cat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(cat_lbl)
 
@@ -1501,7 +1578,7 @@ func _make_relic_offer_card(relic_id: String) -> Button:
 	var desc_lbl := Label.new()
 	desc_lbl.text = def.get("desc", "")
 	desc_lbl.add_theme_font_size_override("font_size", 14)
-	desc_lbl.add_theme_color_override("font_color", Color(0.85, 0.88, 0.90))
+	desc_lbl.add_theme_color_override("font_color", UITheme.CREAM)
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.custom_minimum_size = Vector2(180, 0)

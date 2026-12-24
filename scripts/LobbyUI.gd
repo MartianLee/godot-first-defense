@@ -9,14 +9,13 @@ extends Control
 
 # ── 스킬 트리 ─────────────────────────────────────────────────────────────────
 const SKILL_CATEGORIES  := ["global", "nature", "guardian", "poison", "chain", "music", "beast"]
-const SKILL_CAT_LABELS  := {
-	"global":   "🌍 전역",
-	"nature":   "🌿 자연",
-	"guardian": "🛡 수호",
-	"poison":   "☠ 독",
-	"chain":    "⚡ 연쇄",
-	"music":    "🎵 음악",
-	"beast":    "🐾 야수",
+const SKILL_CAT_LABELS := {
+	"global": "전역", "nature": "자연", "guardian": "수호", "poison": "독",
+	"chain": "연쇄", "music": "음악", "beast": "야수",
+}
+const SKILL_CAT_ICONS := {
+	"global": "cabin", "nature": "nature", "guardian": "guardian", "poison": "poison",
+	"chain": "chain", "music": "music", "beast": "beast",
 }
 
 # ── 상태 ──────────────────────────────────────────────────────────────────────
@@ -50,6 +49,7 @@ var _bgm: AudioStreamPlayer = null
 
 # Safe Area / 뒤로가기
 var _root_vbox: VBoxContainer = null
+var _bg_dim: ColorRect = null   # 배경 그림을 어둡게 하는 막 (시작 탭에서는 옅게)
 var _quit_confirm: Panel = null
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -57,6 +57,7 @@ func _ready() -> void:
 	anchor_right  = 1.0
 	anchor_bottom = 1.0
 	GameEvents.essence_changed.connect(_on_essence_changed)
+	theme = UITheme.get_theme()
 	_build_ui()
 	_refresh_header()
 	_switch_tab(0)
@@ -105,10 +106,18 @@ func _start_lobby_bgm() -> void:
 # ═══════════════════════════════════════════════════════════════════════════════
 func _build_ui() -> void:
 	# 배경
-	var bg := ColorRect.new()
+	var bg := TextureRect.new()
 	bg.set_anchors_preset(PRESET_FULL_RECT)
-	bg.color = Color(0.06, 0.08, 0.12)
+	bg.texture = preload("res://assets/splash/splash-1.png")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	_bg_dim = ColorRect.new()
+	_bg_dim.set_anchors_preset(PRESET_FULL_RECT)
+	_bg_dim.color = UITheme.INK
+	_bg_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bg_dim)
 
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(PRESET_FULL_RECT)
@@ -120,7 +129,8 @@ func _build_ui() -> void:
 	root.add_child(_build_tab_bar())
 
 	# 컨텐츠 영역
-	var content := _make_panel_bg()
+	var content := PanelContainer.new()
+	content.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(content)
 
@@ -150,77 +160,77 @@ func _build_ui() -> void:
 # ── 헤더 ──────────────────────────────────────────────────────────────────────
 func _build_header() -> PanelContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.12, 0.22)
-	style.border_color = Color(0.6, 0.45, 0.1)
-	style.set_border_width_all(0)
-	style.border_width_bottom = 2
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.BARK, UITheme.WOOD, 0, 0))
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left",   20)
 	margin.add_theme_constant_override("margin_right",  20)
-	margin.add_theme_constant_override("margin_top",    14)
-	margin.add_theme_constant_override("margin_bottom", 14)
+	margin.add_theme_constant_override("margin_top",    10)
+	margin.add_theme_constant_override("margin_bottom", 8)
 	panel.add_child(margin)
 
 	var hbox := HBoxContainer.new()
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 0)
+	hbox.add_theme_constant_override("separation", 12)
 	margin.add_child(hbox)
+	hbox.add_child(UITheme.icon("cabin", 44))
 
-	var title := Label.new()
-	title.text = "⚔  FIRST DEFENSE"
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
+	var title := UITheme.title("First Defense", 32)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(title)
 
-	var stats_vbox := VBoxContainer.new()
-	stats_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_child(stats_vbox)
-
-	essence_label = Label.new()
-	essence_label.add_theme_font_size_override("font_size", 17)
-	essence_label.add_theme_color_override("font_color", Color(0.85, 0.75, 1.0))
-	essence_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	stats_vbox.add_child(essence_label)
-
-	best_wave_label = Label.new()
-	best_wave_label.add_theme_font_size_override("font_size", 15)
-	best_wave_label.add_theme_color_override("font_color", Color(0.7, 0.9, 0.7))
-	best_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	stats_vbox.add_child(best_wave_label)
+	best_wave_label = _add_header_chip(hbox, "skull", UITheme.CREAM)
+	essence_label = _add_header_chip(hbox, "gem", Color("d3bcff"))
 
 	return panel
 
-# ── 탭 바 ─────────────────────────────────────────────────────────────────────
-func _build_tab_bar() -> HBoxContainer:
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 0)
-	var style_bg := StyleBoxFlat.new()
-	style_bg.bg_color = Color(0.07, 0.10, 0.18)
+func _add_header_chip(parent: Control, icon_name: String, color: Color) -> Label:
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", UITheme.chip())
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(chip)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	chip.add_child(row)
+	row.add_child(UITheme.icon(icon_name, 24))
+	var lbl := UITheme.label("", 18, color, 800)
+	row.add_child(lbl)
+	return lbl
 
-	var labels := ["🗡  시작", "📜  기록", "🏺  도감", "🌿  성장"]
-	for i in labels.size():
+# ── 탭 바 ─────────────────────────────────────────────────────────────────────
+func _build_tab_bar() -> PanelContainer:
+	var panel := PanelContainer.new()
+	var bg := UITheme.box(UITheme.BARK, UITheme.WOOD, 0, 0)
+	bg.border_width_bottom = 4
+	bg.content_margin_left = 16
+	bg.content_margin_right = 16
+	panel.add_theme_stylebox_override("panel", bg)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 6)
+	panel.add_child(bar)
+
+	for tab in [["시작", "attack"], ["기록", "book"], ["도감", "relic"], ["성장", "nature"]]:
 		var btn := Button.new()
-		btn.text = labels[i]
+		UITheme.add_icon_text(btn, tab[1], tab[0], 18, 24)
 		btn.toggle_mode = true
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 52)
-		btn.add_theme_font_size_override("font_size", 16)
-		btn.pressed.connect(_switch_tab.bind(i))
+		btn.custom_minimum_size = Vector2(0, 50)
+		btn.add_theme_stylebox_override("normal", _tab_style(UITheme.BARK.lightened(0.04)))
+		btn.add_theme_stylebox_override("hover", _tab_style(UITheme.BARK_LIGHT))
+		btn.add_theme_stylebox_override("pressed", _tab_style(UITheme.WOOD))
+		btn.add_theme_stylebox_override("hover_pressed", _tab_style(UITheme.WOOD))
+		btn.pressed.connect(_switch_tab.bind(tab_btns.size()))
 		tab_btns.append(btn)
 		bar.add_child(btn)
 
-	return bar
-
-func _make_panel_bg() -> PanelContainer:
-	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.08, 0.12)
-	panel.add_theme_stylebox_override("panel", style)
 	return panel
+
+func _tab_style(color: Color) -> StyleBoxFlat:
+	var s := UITheme.box(color, color, 0, 0, 6)
+	s.corner_radius_top_left = 10
+	s.corner_radius_top_right = 10
+	return s
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 탭 0: 시작
@@ -228,54 +238,37 @@ func _make_panel_bg() -> PanelContainer:
 func _build_start_panel() -> Control:
 	var panel := Control.new()
 
-	# CenterContainer로 감싸야 vbox가 패널 정중앙에 배치됨
-	# (PRESET_CENTER만 쓰면 vbox의 좌상단이 중앙에 오는 버그 발생)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(PRESET_FULL_RECT)
-	panel.add_child(center)
+	# 배경 그림이 보이도록 카드는 아래쪽 중앙에 둔다
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.panel(UITheme.WOOD, 20))
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 1.0
+	card.anchor_bottom = 1.0
+	card.offset_bottom = -32.0
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.add_child(card)
 
 	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 20)
-	vbox.custom_minimum_size = Vector2(360, 0)
-	center.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 12)
+	vbox.custom_minimum_size = Vector2(420, 0)
+	card.add_child(vbox)
 
-	# 서브타이틀
-	var subtitle := Label.new()
-	subtitle.text = "요새를 지켜라"
-	subtitle.add_theme_font_size_override("font_size", 20)
-	subtitle.add_theme_color_override("font_color", Color(0.7, 0.78, 1.0))
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(subtitle)
+	vbox.add_child(UITheme.title("오두막을 지켜라!", 30))
 
 	# 마지막 기록 미리보기
-	var last_run_lbl := Label.new()
+	var last_run_lbl := UITheme.label("", 16, UITheme.MUTED)
 	last_run_lbl.name = "LastRunLabel"
-	last_run_lbl.add_theme_font_size_override("font_size", 16)
-	last_run_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
 	last_run_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	last_run_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(last_run_lbl)
 
 	# 게임 시작 버튼
 	var start_btn := Button.new()
-	start_btn.text = "⚔   게임 시작"
-	start_btn.custom_minimum_size = Vector2(320, 72)
-	start_btn.add_theme_font_size_override("font_size", 28)
-
-	var s := StyleBoxFlat.new()
-	s.bg_color         = Color(0.75, 0.42, 0.05)
-	s.corner_radius_top_left    = 10
-	s.corner_radius_top_right   = 10
-	s.corner_radius_bottom_left = 10
-	s.corner_radius_bottom_right = 10
-	s.set_content_margin_all(14)
-	var sh := s.duplicate() as StyleBoxFlat; sh.bg_color = Color(0.90, 0.55, 0.10)
-	var sp := s.duplicate() as StyleBoxFlat; sp.bg_color = Color(0.60, 0.32, 0.02)
-	start_btn.add_theme_stylebox_override("normal",  s)
-	start_btn.add_theme_stylebox_override("hover",   sh)
-	start_btn.add_theme_stylebox_override("pressed", sp)
-	start_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
+	start_btn.custom_minimum_size = Vector2(0, 72)
+	UITheme.add_icon_text(start_btn, "attack", "게임 시작", 28, 38)
+	UITheme.style_button(start_btn, UITheme.LEAF)
 	start_btn.pressed.connect(_on_start_pressed)
 	vbox.add_child(start_btn)
 
@@ -287,10 +280,10 @@ func _refresh_start_tab() -> void:
 	if not lbl:
 		return
 	if SkillTree.run_history.is_empty():
-		lbl.text = "아직 기록이 없습니다. 첫 번째 런을 시작하세요!"
+		lbl.text = "아직 기록이 없어요. 첫 판을 시작해 보세요!"
 	else:
 		var r: Dictionary = SkillTree.run_history[0]
-		lbl.text = "마지막 런: Wave %d 생존  |  적 %d마리  |  정수 +%d" % [r["wave"], r["kills"], r["essence"]]
+		lbl.text = "지난 판: 웨이브 %d   ·   처치 %d   ·   정수 +%d" % [r["wave"], r["kills"], r["essence"]]
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 탭 1: 기록
@@ -311,9 +304,8 @@ func _build_history_panel() -> Control:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "📜  지난 기록 (최근 10판)"
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
+	title.text = "지난 기록 (최근 10판)"
+	_style_heading(title)
 	vbox.add_child(title)
 
 	var sep := HSeparator.new()
@@ -331,6 +323,11 @@ func _build_history_panel() -> Control:
 
 	return panel
 
+func _style_heading(lbl: Label) -> void:
+	lbl.add_theme_font_override("font", UITheme.font(800))
+	lbl.add_theme_font_size_override("font_size", 21)
+	lbl.add_theme_color_override("font_color", UITheme.GOLD)
+
 func _refresh_history_tab() -> void:
 	var list: VBoxContainer = tab_panels[1].find_child("HistoryList", true, false)
 	if not list:
@@ -341,7 +338,7 @@ func _refresh_history_tab() -> void:
 	if SkillTree.run_history.is_empty():
 		var empty_lbl := Label.new()
 		empty_lbl.text = "기록이 없습니다. 게임을 완료하면 기록이 남습니다."
-		empty_lbl.add_theme_color_override("font_color", Color(0.55, 0.55, 0.55))
+		empty_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 		empty_lbl.add_theme_font_size_override("font_size", 17)
 		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		list.add_child(empty_lbl)
@@ -353,15 +350,7 @@ func _refresh_history_tab() -> void:
 
 func _make_history_row(rank: int, r: Dictionary) -> PanelContainer:
 	var row := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.13, 0.20) if rank % 2 == 0 else Color(0.08, 0.11, 0.17)
-	style.corner_radius_top_left    = 6
-	style.corner_radius_top_right   = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	if rank == 1:
-		style.border_color = Color(1.0, 0.78, 0.1)
-		style.set_border_width_all(1)
+	var style := UITheme.box(UITheme.BARK, UITheme.GOLD if rank == 1 else UITheme.WOOD.darkened(0.3), 2, 10)
 	row.add_theme_stylebox_override("panel", style)
 
 	var margin := MarginContainer.new()
@@ -379,42 +368,30 @@ func _make_history_row(rank: int, r: Dictionary) -> PanelContainer:
 	var rank_lbl := Label.new()
 	rank_lbl.text = "#%d" % rank
 	rank_lbl.add_theme_font_size_override("font_size", 18)
-	var rank_col := Color(1.0, 0.78, 0.1) if rank == 1 else Color(0.55, 0.55, 0.55)
+	var rank_col := UITheme.GOLD if rank == 1 else UITheme.MUTED
 	rank_lbl.add_theme_color_override("font_color", rank_col)
 	rank_lbl.custom_minimum_size = Vector2(40, 0)
 	hbox.add_child(rank_lbl)
 
 	# 웨이브
 	var wave_lbl := Label.new()
-	wave_lbl.text = "Wave %d" % r.get("wave", 0)
+	wave_lbl.text = "웨이브 %d" % r.get("wave", 0)
+	wave_lbl.add_theme_font_override("font", UITheme.font(700))
 	wave_lbl.add_theme_font_size_override("font_size", 20)
-	wave_lbl.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
 	wave_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(wave_lbl)
 
-	# 적 처치
-	var kills_lbl := Label.new()
-	kills_lbl.text = "👾 %d" % r.get("kills", 0)
-	kills_lbl.add_theme_font_size_override("font_size", 17)
-	kills_lbl.add_theme_color_override("font_color", Color(0.8, 0.5, 0.5))
-	kills_lbl.custom_minimum_size = Vector2(88, 0)
-	kills_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hbox.add_child(kills_lbl)
-
-	# 정수
-	var ess_lbl := Label.new()
-	ess_lbl.text = "💎 +%d" % r.get("essence", 0)
-	ess_lbl.add_theme_font_size_override("font_size", 17)
-	ess_lbl.add_theme_color_override("font_color", Color(0.85, 0.75, 1.0))
-	ess_lbl.custom_minimum_size = Vector2(96, 0)
-	ess_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hbox.add_child(ess_lbl)
+	for stat in [["enemy", str(r.get("kills", 0)), UITheme.CREAM], ["gem", "+%d" % r.get("essence", 0), Color("d3bcff")]]:
+		hbox.add_child(UITheme.icon(stat[0], 22))
+		var stat_lbl := UITheme.label(stat[1], 17, stat[2], 700)
+		stat_lbl.custom_minimum_size = Vector2(64, 0)
+		hbox.add_child(stat_lbl)
 
 	# 날짜
 	var date_lbl := Label.new()
 	date_lbl.text = r.get("date", "")
 	date_lbl.add_theme_font_size_override("font_size", 15)
-	date_lbl.add_theme_color_override("font_color", Color(0.45, 0.45, 0.45))
+	date_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	date_lbl.custom_minimum_size = Vector2(108, 0)
 	date_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hbox.add_child(date_lbl)
@@ -447,10 +424,9 @@ func _build_codex_panel() -> Control:
 	left_margin.add_child(left_vbox)
 
 	var title := Label.new()
-	title.text = "🏺  유물 도감  (%d/%d)" % [SkillTree.seen_relics.size(), RelicManager.RELIC_DATA.size()]
+	title.text = "유물 도감  (%d/%d)" % [SkillTree.seen_relics.size(), RelicManager.RELIC_DATA.size()]
 	title.name = "CodexTitle"
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
+	_style_heading(title)
 	left_vbox.add_child(title)
 
 	var scroll := ScrollContainer.new()
@@ -459,7 +435,7 @@ func _build_codex_panel() -> Control:
 
 	var grid := GridContainer.new()
 	grid.name = "RelicGrid"
-	grid.columns = 4
+	grid.columns = 7
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -470,7 +446,7 @@ func _build_codex_panel() -> Control:
 	hbox.add_child(vsep)
 
 	var right_margin := MarginContainer.new()
-	right_margin.custom_minimum_size = Vector2(210, 0)
+	right_margin.custom_minimum_size = Vector2(270, 0)
 	right_margin.add_theme_constant_override("margin_left",   12)
 	right_margin.add_theme_constant_override("margin_right",  14)
 	right_margin.add_theme_constant_override("margin_top",    14)
@@ -492,7 +468,7 @@ func _build_codex_detail_placeholder() -> void:
 	var hint := Label.new()
 	hint.text = "유물을 탭하면\n상세 정보를 볼 수 있습니다."
 	hint.add_theme_font_size_override("font_size", 16)
-	hint.add_theme_color_override("font_color", Color(0.45, 0.45, 0.45))
+	hint.add_theme_color_override("font_color", UITheme.MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	codex_detail_box.add_child(hint)
 
@@ -500,7 +476,7 @@ func _refresh_codex_tab() -> void:
 	# 제목 발견 수 갱신
 	var title_lbl: Label = tab_panels[2].find_child("CodexTitle", true, false)
 	if title_lbl:
-		title_lbl.text = "🏺  유물 도감  (%d/%d)" % [SkillTree.seen_relics.size(), RelicManager.RELIC_DATA.size()]
+		title_lbl.text = "유물 도감  (%d/%d)" % [SkillTree.seen_relics.size(), RelicManager.RELIC_DATA.size()]
 
 	var grid: GridContainer = tab_panels[2].find_child("RelicGrid", true, false)
 	if not grid:
@@ -525,27 +501,13 @@ func _make_relic_card(relic_id: String) -> Button:
 	var rarity: int = def["rarity"]
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(70, 78)
-	btn.toggle_mode = true
+	btn.custom_minimum_size = Vector2(124, 108)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var style := StyleBoxFlat.new()
 	if seen:
-		style.bg_color = Color(0.10, 0.13, 0.20)
-		style.border_color = RelicManager.RARITY_COLORS[rarity]
-		style.set_border_width_all(2)
+		UITheme.style_card(btn, UITheme.BARK_LIGHT, RelicManager.RARITY_COLORS[rarity].darkened(0.1))
 	else:
-		style.bg_color = Color(0.07, 0.07, 0.10)
-		style.border_color = Color(0.20, 0.20, 0.22)
-		style.set_border_width_all(1)
-	style.corner_radius_top_left    = 6
-	style.corner_radius_top_right   = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	btn.add_theme_stylebox_override("normal", style)
-	var style_h := style.duplicate() as StyleBoxFlat
-	style_h.bg_color = style.bg_color.lightened(0.08)
-	btn.add_theme_stylebox_override("hover",   style_h)
-	btn.add_theme_stylebox_override("pressed", style_h)
+		UITheme.style_card(btn, Color(UITheme.INK, 0.75), UITheme.BARK_LIGHT)
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(PRESET_FULL_RECT)
@@ -555,19 +517,18 @@ func _make_relic_card(relic_id: String) -> Button:
 
 	var icon_lbl := Label.new()
 	icon_lbl.text = def["icon"] if seen else "？"
-	icon_lbl.add_theme_font_size_override("font_size", 28)
+	icon_lbl.add_theme_font_size_override("font_size", 36)
 	icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	icon_lbl.modulate = Color(1, 1, 1, 1) if seen else Color(0.3, 0.3, 0.3)
+	icon_lbl.modulate = Color.WHITE if seen else Color(1, 1, 1, 0.3)
 	vbox.add_child(icon_lbl)
 
 	var name_lbl := Label.new()
 	name_lbl.text = def["name"] if seen else "???"
-	name_lbl.add_theme_font_size_override("font_size", 12)
-	name_lbl.add_theme_color_override("font_color",
-		RelicManager.RARITY_COLORS[rarity] if seen else Color(0.30, 0.30, 0.30))
+	name_lbl.add_theme_font_size_override("font_size", 14)
+	name_lbl.add_theme_color_override("font_color", UITheme.CREAM if seen else Color(UITheme.MUTED, 0.5))
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name_lbl.custom_minimum_size = Vector2(66, 0)
+	name_lbl.custom_minimum_size = Vector2(110, 0)
 	vbox.add_child(name_lbl)
 
 	btn.pressed.connect(_on_relic_card_pressed.bind(relic_id))
@@ -600,20 +561,21 @@ func _on_relic_card_pressed(relic_id: String) -> void:
 
 	var cat_vbox := VBoxContainer.new()
 	cat_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	cat_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cat_row.add_child(cat_vbox)
 
 	var name_lbl := Label.new()
 	name_lbl.text = def["name"] if seen else "???"
 	name_lbl.add_theme_font_size_override("font_size", 19)
 	name_lbl.add_theme_color_override("font_color",
-		RelicManager.RARITY_COLORS[rarity] if seen else Color(0.45, 0.45, 0.45))
+		UITheme.CREAM if seen else UITheme.MUTED)
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cat_vbox.add_child(name_lbl)
 
 	var cat_lbl := Label.new()
 	cat_lbl.text = def["cat"] + " 유물"
 	cat_lbl.add_theme_font_size_override("font_size", 14)
-	cat_lbl.add_theme_color_override("font_color", Color(0.50, 0.50, 0.50))
+	cat_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	cat_vbox.add_child(cat_lbl)
 
 	var sep := HSeparator.new()
@@ -622,10 +584,9 @@ func _on_relic_card_pressed(relic_id: String) -> void:
 	var desc_lbl := Label.new()
 	if seen:
 		desc_lbl.text = def["desc"]
-		desc_lbl.add_theme_color_override("font_color", Color(0.88, 0.88, 0.88))
 	else:
 		desc_lbl.text = "아직 발견하지 못한 유물입니다.\n게임을 플레이하며 획득해 보세요."
-		desc_lbl.add_theme_color_override("font_color", Color(0.40, 0.40, 0.45))
+		desc_lbl.add_theme_color_override("font_color", UITheme.MUTED)
 	desc_lbl.add_theme_font_size_override("font_size", 16)
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	codex_detail_box.add_child(desc_lbl)
@@ -681,15 +642,18 @@ func _build_skill_left_panel() -> VBoxContainer:
 	panel.add_theme_constant_override("separation", 8)
 
 	var label := Label.new()
-	label.text = "카테고리"
-	label.add_theme_font_size_override("font_size", 16)
-	label.modulate = Color(0.7, 0.9, 0.7)
+	label.text = "분류"
+	_style_heading(label)
 	panel.add_child(label)
 
 	for cat in SKILL_CATEGORIES:
 		var btn := Button.new()
 		btn.text = SKILL_CAT_LABELS[cat]
+		UITheme.set_button_icon(btn, SKILL_CAT_ICONS[cat])
 		btn.toggle_mode = true
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.custom_minimum_size = Vector2(0, 46)
+		UITheme.style_card(btn, UITheme.BARK, UITheme.WOOD.darkened(0.3))
 		btn.pressed.connect(_switch_skill_category.bind(cat))
 		skill_cat_btns[cat] = btn
 		panel.add_child(btn)
@@ -701,14 +665,14 @@ func _build_skill_right_panel() -> VBoxContainer:
 	panel.add_theme_constant_override("separation", 8)
 
 	var header := Label.new()
-	header.text = "노드 상세"
-	header.add_theme_font_size_override("font_size", 15)
-	header.modulate = Color(0.7, 0.9, 0.7)
+	header.text = "스킬 정보"
+	_style_heading(header)
 	panel.add_child(header)
 
 	detail_name_lbl = Label.new()
-	detail_name_lbl.add_theme_font_size_override("font_size", 18)
-	detail_name_lbl.text = "—"
+	detail_name_lbl.add_theme_font_override("font", UITheme.font(800))
+	detail_name_lbl.add_theme_font_size_override("font_size", 20)
+	detail_name_lbl.text = "스킬을 선택하세요"
 	detail_name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(detail_name_lbl)
 
@@ -727,7 +691,7 @@ func _build_skill_right_panel() -> VBoxContainer:
 
 	detail_cost_lbl = Label.new()
 	detail_cost_lbl.text = ""
-	detail_cost_lbl.modulate = Color(1.0, 0.85, 0.3)
+	detail_cost_lbl.add_theme_color_override("font_color", UITheme.GOLD)
 	panel.add_child(detail_cost_lbl)
 
 	var spacer := Control.new()
@@ -737,13 +701,17 @@ func _build_skill_right_panel() -> VBoxContainer:
 	unlock_btn = Button.new()
 	unlock_btn.text = "해금 / 강화"
 	unlock_btn.disabled = true
+	unlock_btn.custom_minimum_size = Vector2(0, 54)
+	unlock_btn.add_theme_font_size_override("font_size", 18)
+	UITheme.style_button(unlock_btn, UITheme.LEAF)
 	unlock_btn.pressed.connect(_on_unlock_pressed)
 	panel.add_child(unlock_btn)
 
 	reset_btn = Button.new()
-	reset_btn.text = "초기화 (비용: 0 💎)"
+	reset_btn.text = "전체 초기화"
 	reset_btn.disabled = true
-	reset_btn.modulate = Color(1.0, 0.5, 0.5)
+	reset_btn.custom_minimum_size = Vector2(0, 44)
+	UITheme.style_button(reset_btn, UITheme.BERRY)
 	reset_btn.pressed.connect(_on_reset_pressed)
 	panel.add_child(reset_btn)
 
@@ -778,9 +746,8 @@ func _rebuild_skill_tree() -> void:
 
 	for tier in tiers:
 		var lbl := Label.new()
-		lbl.text = "Tier %d" % tier
-		lbl.add_theme_font_size_override("font_size", 15)
-		lbl.modulate = Color(0.6, 0.8, 0.6)
+		lbl.text = "%d단계" % tier
+		_style_heading(lbl)
 		skill_tree_container.add_child(lbl)
 
 		var row := HBoxContainer.new()
@@ -797,7 +764,7 @@ func _make_skill_node_btn(node_id: String) -> Button:
 	var cur: int = SkillTree.node_levels.get(node_id, 0)
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(130, 90)
+	btn.custom_minimum_size = Vector2(150, 92)
 	var level_str: String
 	if def.get("infinite", false):
 		level_str = "Lv %d ∞" % cur
@@ -816,14 +783,17 @@ func _style_skill_node_btn(btn: Button, node_id: String) -> void:
 	var is_infinite: bool = def.get("infinite", false)
 	var max_l: int = def.get("max_level", 1)
 	var is_maxed: bool = not is_infinite and cur >= max_l
-	if is_maxed:
-		btn.modulate = Color(1.0, 0.84, 0.0)   # 황금: 유한 스킬 최대 레벨
-	elif SkillTree.can_unlock(node_id):
-		btn.modulate = Color(0.4, 1.0, 0.4)    # 초록: 해금 가능
-	elif SkillTree.prerequisites_met(node_id):
-		btn.modulate = Color(1.0, 0.65, 0.2)   # 주황: 조건 충족, 정수 부족
-	else:
-		btn.modulate = Color(0.5, 0.5, 0.5)    # 회색: 선행 조건 미충족
+	var text_color := UITheme.CREAM
+	if is_maxed:                                  # 황금: 유한 스킬 최대 레벨
+		UITheme.style_card(btn, UITheme.BARK_LIGHT.lerp(UITheme.GOLD, 0.25), UITheme.GOLD)
+	elif SkillTree.can_unlock(node_id):           # 초록: 해금 가능
+		UITheme.style_card(btn, UITheme.LEAF.darkened(0.35), UITheme.LEAF.lightened(0.25))
+	elif SkillTree.prerequisites_met(node_id):    # 나무색: 조건 충족, 정수 부족
+		UITheme.style_card(btn, UITheme.BARK_LIGHT, UITheme.WOOD)
+	else:                                         # 어둡게: 선행 조건 미충족
+		UITheme.style_card(btn, Color(UITheme.INK, 0.75), UITheme.BARK_LIGHT)
+		text_color = Color(UITheme.MUTED, 0.6)
+	btn.add_theme_color_override("font_color", text_color)
 
 func _on_skill_node_pressed(node_id: String) -> void:
 	if selected_node_id != "" and skill_node_btns.has(selected_node_id):
@@ -833,7 +803,7 @@ func _on_skill_node_pressed(node_id: String) -> void:
 
 func _update_skill_detail(node_id: String) -> void:
 	if node_id == "":
-		detail_name_lbl.text = "—"
+		detail_name_lbl.text = "스킬을 선택하세요"
 		detail_desc_lbl.text = ""
 		detail_level_lbl.text = ""
 		detail_cost_lbl.text = ""
@@ -862,14 +832,14 @@ func _update_skill_detail(node_id: String) -> void:
 		unlock_btn.disabled = true
 	else:
 		var cost: int = SkillTree.get_level_cost(node_id)
-		detail_cost_lbl.text = "비용: 💎 %d  (보유: %d)" % [cost, SkillTree.essence]
+		detail_cost_lbl.text = "비용: 정수 %d  (보유 %d)" % [cost, SkillTree.essence]
 		unlock_btn.disabled = not SkillTree.can_unlock(node_id)
 
 	_refresh_reset_btn()
 
 func _refresh_reset_btn() -> void:
 	var cost := SkillTree.get_reset_cost()
-	reset_btn.text = "전체 초기화 (💎 %d)" % cost
+	reset_btn.text = "전체 초기화 (정수 %d)" % cost
 	reset_btn.disabled = not SkillTree.can_reset()
 
 func _on_unlock_pressed() -> void:
@@ -910,6 +880,7 @@ func _switch_tab(idx: int) -> void:
 		tab_panels[i].visible = (i == idx)
 	for i in tab_btns.size():
 		tab_btns[i].button_pressed = (i == idx)
+	_bg_dim.color.a = 0.0 if idx == 0 else 0.88
 
 	match idx:
 		0: _refresh_start_tab()
@@ -938,11 +909,14 @@ func _on_essence_changed(_amount: int) -> void:
 			_update_skill_detail(selected_node_id)
 
 func _refresh_header() -> void:
-	essence_label.text    = "💎 %d" % SkillTree.essence
-	best_wave_label.text  = "최고 기록: Wave %d" % SkillTree.best_wave
+	essence_label.text    = str(SkillTree.essence)
+	best_wave_label.text  = "최고 %d" % SkillTree.best_wave
 
 # ── Safe Area ─────────────────────────────────────────────────────────────────
 func _apply_safe_area() -> void:
+	# 데스크톱에서는 화면 전체 기준 값이라 창 위쪽에 빈 띠가 생긴다
+	if not OS.has_feature("mobile"):
+		return
 	if not _root_vbox or not is_inside_tree():
 		return
 	var screen_size := Vector2(DisplayServer.screen_get_size())
@@ -986,12 +960,6 @@ func _build_quit_confirm() -> Panel:
 	overlay.add_child(center)
 
 	var box := PanelContainer.new()
-	var box_style := StyleBoxFlat.new()
-	box_style.bg_color = Color(0.08, 0.12, 0.22)
-	box_style.border_color = Color(0.6, 0.45, 0.1)
-	box_style.set_border_width_all(2)
-	box_style.set_corner_radius_all(12)
-	box.add_theme_stylebox_override("panel", box_style)
 	center.add_child(box)
 
 	var margin := MarginContainer.new()
@@ -1009,7 +977,6 @@ func _build_quit_confirm() -> Panel:
 	var lbl := Label.new()
 	lbl.text = "게임을 종료하시겠습니까?"
 	lbl.add_theme_font_size_override("font_size", 22)
-	lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(lbl)
 
@@ -1022,6 +989,7 @@ func _build_quit_confirm() -> Panel:
 	yes_btn.text = "종료"
 	yes_btn.custom_minimum_size = Vector2(120, 52)
 	yes_btn.add_theme_font_size_override("font_size", 18)
+	UITheme.style_button(yes_btn, UITheme.BERRY)
 	yes_btn.pressed.connect(func(): get_tree().quit())
 	hbox.add_child(yes_btn)
 

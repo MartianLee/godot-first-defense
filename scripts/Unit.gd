@@ -254,8 +254,12 @@ func _set_outline(show: bool) -> void:
 func sell() -> void:
 	if is_mirror_clone:
 		return
-	GameEvents.gold_earned.emit(int(invested_gold * RelicManager.get_sell_refund_rate()))
+	GameEvents.gold_earned.emit(get_sell_value())
 	die()
+
+
+func get_sell_value() -> int:
+	return int(invested_gold * RelicManager.get_sell_refund_rate())
 
 
 # ── Star Upgrade ──────────────────────────────────────────────────────────────
