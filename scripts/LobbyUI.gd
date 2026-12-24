@@ -63,6 +63,20 @@ func _ready() -> void:
 	_switch_tab(0)
 	_start_lobby_bgm()
 	_apply_safe_area()
+	_keep_web_app_updated()
+
+
+## The installed web app starts from its cache, so a new release waits in the
+## background. Switching to it reloads the page: do that here, never mid-game.
+func _keep_web_app_updated() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.pwa_update_available.connect(_apply_web_app_update)
+	if JavaScriptBridge.pwa_needs_update():
+		_apply_web_app_update()
+
+func _apply_web_app_update() -> void:
+	JavaScriptBridge.pwa_update()
 
 
 func _start_lobby_bgm() -> void:

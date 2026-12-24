@@ -46,6 +46,13 @@ jobs:
           mkdir -p build/web
           "$RUNNER_TEMP/godot/${GODOT_BIN}" --headless --path . --export-release "Web" build/web/index.html
           touch build/web/.nojekyll
+          # Godot names the app after the project folder name; show the game's title instead.
+          jq '.name = "First Defense" | .short_name = "First Defense" | .lang = "ko" | .id = "./"
+              | .description = "숲속 오두막을 지키는 타워 디펜스" | .theme_color = "#2b1d14" | .categories = ["games"]' \
+            build/web/index.manifest.json > manifest.tmp
+          mv manifest.tmp build/web/index.manifest.json
+          sed -i 's#<title>.*</title>#<title>First Defense</title>#; s#<html lang="en">#<html lang="ko">#' build/web/index.html
+          cat build/web/index.manifest.json
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
