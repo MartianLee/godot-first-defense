@@ -17,28 +17,12 @@ const STEEL_DARK := Color("6f7f92")
 const GOLD := Color("f5c13c")
 const OUTLINE_WIDTH := 0.026
 
-static var _body_material: StandardMaterial3D
-static var _mark_material: StandardMaterial3D
+static var _material: StandardMaterial3D
 
-var _body := Surface.new()
-var _marks := Surface.new()   # eyes, cheeks, spots: drawn without an outline
-
-
-class Surface:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-
-	func add_to(mesh: ArrayMesh, material: Material, transform: Transform3D) -> void:
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = transform * verts
-		arrays[Mesh.ARRAY_NORMAL] = Transform3D(transform.basis) * normals
-		arrays[Mesh.ARRAY_COLOR] = colors
-		arrays[Mesh.ARRAY_INDEX] = indices
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+var _verts := PackedVector3Array()
+var _normals := PackedVector3Array()
+var _colors := PackedColorArray()   # alpha = outline width, 0 for face details
+var _indices := PackedInt32Array()
 
 
 static func instance(mesh: ArrayMesh) -> Node3D:
@@ -49,33 +33,25 @@ static func instance(mesh: ArrayMesh) -> Node3D:
 	return root
 
 
-## Unshaded shell around a mesh, `width` wide.
-static func outline_material(color: Color, width: float) -> StandardMaterial3D:
+## Copy of a body material that also marks its pixels in the stencil buffer, so
+## that silhouette_material() can leave them alone.
+static func masked(material: StandardMaterial3D) -> StandardMaterial3D:
+	var m := material.duplicate() as StandardMaterial3D
+	m.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
+	m.stencil_flags = BaseMaterial3D.STENCIL_FLAG_WRITE
+	m.stencil_compare = BaseMaterial3D.STENCIL_COMPARE_ALWAYS
+	m.stencil_reference = 1
+	return m
+
+
+## Outline drawn only outside a masked() mesh: no lines across the face.
+static func silhouette_material(color: Color, width: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.cull_mode = BaseMaterial3D.CULL_FRONT
 	m.grow = true
 	m.grow_amount = width
-	return m
-
-
-## Copy of a body material that also marks its pixels in the stencil buffer, so
-## that silhouette_material() can leave them alone.
-static func masked(material: BaseMaterial3D) -> BaseMaterial3D:
-	var m := material.duplicate() as BaseMaterial3D
-	m.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
-	m.stencil_flags = BaseMaterial3D.STENCIL_FLAG_WRITE
-	m.stencil_compare = BaseMaterial3D.STENCIL_COMPARE_ALWAYS
-	m.stencil_reference = 1
-	if m.next_pass is BaseMaterial3D:
-		m.next_pass = masked(m.next_pass)
-	return m
-
-
-## Outline drawn only outside a masked() mesh: no lines across the face.
-static func silhouette_material(color: Color, width: float) -> StandardMaterial3D:
-	var m := outline_material(color, width)
 	m.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
 	m.stencil_flags = BaseMaterial3D.STENCIL_FLAG_READ
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED # drawn last, after the mask
@@ -84,29 +60,38 @@ static func silhouette_material(color: Color, width: float) -> StandardMaterial3
 	return m
 
 
-static func _toon_material() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m.roughness = 1.0
-	return m
+## The one material shared by every character.
+static func toon_material() -> StandardMaterial3D:
+	if not _material:
+		var outline := ShaderMaterial.new()
+		outline.shader = preload("res://scripts/outline.gdshader")
+		outline.set_shader_parameter("ink", INK)
+		outline.set_shader_parameter("width", OUTLINE_WIDTH)
+		_material = StandardMaterial3D.new()
+		_material.vertex_color_use_as_albedo = true
+		_material.vertex_color_is_srgb = true
+		_material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		_material.roughness = 1.0
+		_material.next_pass = outline
+	return _material
 
 
 ## Builds the mesh from everything added so far, tilted back by `lean_angle` radians.
 func finish(lean_angle: float) -> ArrayMesh:
-	if not _body_material:
-		_mark_material = _toon_material()
-		_body_material = _toon_material()
-		_body_material.next_pass = outline_material(INK, OUTLINE_WIDTH)
 	var lean := Transform3D(Basis(Vector3.RIGHT, lean_angle), Vector3.ZERO)
 	lean.origin.y = -INF
-	for v in _body.verts:
+	for v in _verts:
 		lean.origin.y = maxf(lean.origin.y, -(lean.basis * v).y)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = lean * _verts
+	arrays[Mesh.ARRAY_NORMAL] = Transform3D(lean.basis) * _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
-	_body.add_to(mesh, _body_material, lean)
-	_marks.add_to(mesh, _mark_material, lean)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, toon_material())
 	return mesh
 
 
@@ -122,7 +107,7 @@ func ball2(pos: Vector3, size: Vector3, color: Color, rot := Vector3.ZERO) -> vo
 
 ## Ball without an outline, for face details and spots.
 func mark(pos: Vector3, size: Vector3, color: Color, rot := Vector3.ZERO) -> void:
-	_blob(pos, size, color, rot, 1.0, 1.0, 1.0, _marks)
+	_blob(pos, size, Color(color, 0.0), rot, 1.0, 1.0)
 
 func mark2(pos: Vector3, size: Vector3, color: Color, rot := Vector3.ZERO) -> void:
 	mark(pos, size, color, rot)
@@ -188,10 +173,11 @@ static func _mirror_rot(v: Vector3) -> Vector3:
 
 ## Superellipsoid. bulge_v / bulge_h shape the side view and the top view:
 ## 1 = round, towards 0 = boxy, above 1 = pointed.
-func _blob(pos: Vector3, size: Vector3, color: Color, rot: Vector3, bulge_v: float, bulge_h: float, taper := 1.0, surface := _body) -> void:
-	var small := maxf(size.x, maxf(size.y, size.z)) < 0.2
-	var rings := 6 if small else 10
-	var segments := 10 if small else 20
+func _blob(pos: Vector3, size: Vector3, color: Color, rot: Vector3, bulge_v: float, bulge_h: float, taper := 1.0) -> void:
+	# Just enough triangles to look round at the size it has on screen
+	var width_max := maxf(size.x, size.z)
+	var rings := 5 if width_max < 0.2 else 10 if size.y > 0.6 else 8 if size.y > 0.35 else 6
+	var segments := 18 if width_max > 0.6 else 14 if width_max > 0.35 else 10 if width_max > 0.15 else 7
 	var basis := Basis.from_euler(rot * PI / 180.0)
 	var points := PackedVector3Array()
 	points.append(Vector3(0, -0.5, 0))
@@ -226,13 +212,13 @@ func _blob(pos: Vector3, size: Vector3, color: Color, rot: Vector3, bulge_v: flo
 		for k in 3:
 			normals[faces[f + k]] += n
 
-	var first := surface.verts.size()
+	var first := _verts.size()
 	for i in points.size():
-		surface.verts.append(points[i] + pos)
-		surface.normals.append(normals[i].normalized())
-		surface.colors.append(color)
+		_verts.append(points[i] + pos)
+		_normals.append(normals[i].normalized())
+		_colors.append(color)
 	for i in faces:
-		surface.indices.append(first + i)
+		_indices.append(first + i)
 
 
 static func _pow(x: float, exponent: float) -> float:

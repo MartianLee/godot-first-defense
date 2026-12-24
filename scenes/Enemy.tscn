@@ -1,15 +1,20 @@
-[gd_scene load_steps=6 format=3 uid="uid://bfh5s00uew4fb"]
+[gd_scene load_steps=7 format=3 uid="uid://bfh5s00uew4fb"]
 
 [ext_resource type="Script" path="res://scripts/Enemy.gd" id="1_script"]
 [ext_resource type="PackedScene" uid="uid://b8348pu2fayyr" path="res://scenes/HitEffect.tscn" id="3_hit_scene"]
-[ext_resource type="PackedScene" uid="uid://c12v1e2w3x4y58" path="res://scenes/HealthBar.tscn" id="4_health_bar"]
+[ext_resource type="Shader" path="res://scripts/health_bar.gdshader" id="4_health_bar"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.4
 height = 1.0
 
-[sub_resource type="ViewportTexture" id="ViewportTexture_1"]
-viewport_path = NodePath("CharacterBody3D/HealthBarViewport")
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_1"]
+render_priority = 1
+shader = ExtResource("4_health_bar")
+
+[sub_resource type="QuadMesh" id="QuadMesh_1"]
+material = SubResource("ShaderMaterial_1")
+size = Vector2(1, 0.17)
 
 [node name="Enemy" type="PathFollow3D"]
 loop = false
@@ -27,10 +32,7 @@ shape = SubResource("CapsuleShape3D_1")
 
 [node name="Model" type="Node3D" parent="CharacterBody3D"]
 
-[node name="HealthBarViewport" parent="CharacterBody3D" instance=ExtResource("4_health_bar")]
-
-[node name="HealthBarSprite" type="Sprite3D" parent="CharacterBody3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+[node name="HealthBar" type="MeshInstance3D" parent="CharacterBody3D"]
 visible = false
-billboard = 1
-texture = SubResource("ViewportTexture_1")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_1")

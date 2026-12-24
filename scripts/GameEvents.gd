@@ -1,6 +1,6 @@
 extends Node
 
-const FONT_KO: FontFile = preload("res://assets/fonts/NotoSansCJKkr-Regular.otf")
+const FONT_KO: FontFile = preload("res://assets/fonts/NotoSansKR-Regular.ttf")
 const FONT_EMOJI: FontFile = preload("res://assets/fonts/NotoEmoji-Regular.ttf")
 
 func _ready() -> void:

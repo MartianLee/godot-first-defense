@@ -134,7 +134,7 @@ func _boss() -> void:
 	_brows(0.21, 0.8, 0.41, 0.3)
 	mark(Vector3(0, 0.49, 0.415), Vector3(0.36, 0.09, 0.05), INK)
 	for x: float in [-0.12, 0.12]:
-		_blob(Vector3(x, 0.48, 0.44), Vector3(0.08, 0.13, 0.05), WHITE, Vector3(180, 0, 0), 0.6, 1.0, 0.06, _marks)
+		_blob(Vector3(x, 0.48, 0.44), Vector3(0.08, 0.13, 0.05), Color(WHITE, 0.0), Vector3(180, 0, 0), 0.6, 1.0, 0.06)
 
 
 # ── Parts ────────────────────────────────────────────────────────────────────
@@ -168,4 +168,4 @@ func _brows(x: float, y: float, z: float, width: float) -> void:
 
 
 func _cube_mark(pos: Vector3, size: Vector3, color: Color, rot: Vector3) -> void:
-	_blob(pos, size, color, rot, 0.35, 0.4, 1.0, _marks)
+	_blob(pos, size, Color(color, 0.0), rot, 0.35, 0.4)

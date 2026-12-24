@@ -192,16 +192,13 @@ func _set_outline(show: bool) -> void:
 	if is_instance_valid(_outline_node):
 		if show:
 			return
-		var old_body := _outline_node.get_parent() as MeshInstance3D
-		for i in old_body.mesh.get_surface_count():
-			old_body.set_surface_override_material(i, null)
+		(_outline_node.get_parent() as MeshInstance3D).material_override = null
 		_outline_node.free()
 		return
 	if not show:
 		return
 	var body := _model_node.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	for i in body.mesh.get_surface_count():
-		body.set_surface_override_material(i, CartoonMesh.masked(body.mesh.surface_get_material(i)))
+	body.material_override = CartoonMesh.masked(CartoonMesh.toon_material())
 	_outline_node = MeshInstance3D.new()
 	_outline_node.mesh = body.mesh
 	_outline_node.material_override = CartoonMesh.silhouette_material(outline_color, outline_width)

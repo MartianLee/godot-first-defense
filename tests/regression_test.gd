@@ -748,3 +748,59 @@ func test_enemies_never_turn_their_back_to_the_camera() -> void:
 func enemy_color(e: Enemy) -> Color:
 	var mesh := e.model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	return (mesh.get_active_material(0) as StandardMaterial3D).albedo_color
+
+
+# ── Performance ──────────────────────────────────────────────────────────────
+
+func test_a_crowd_of_enemies_stays_cheap_to_draw() -> void:
+	var a := spawn_enemy(3.0)
+	var b := spawn_enemy(6.0)
+	await frames(3)
+	eq(a.find_children("*", "SubViewport", true, false).size(), 0, "viewports per enemy")
+	var mesh_a := a.model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var mesh_b := b.model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	eq(mesh_a.mesh.get_surface_count(), 1, "surfaces per character")
+	eq(mesh_a.get_active_material(0), mesh_b.get_active_material(0), "material of two enemies")
+	for type: int in Unit.UNIT_DATA:
+		var model := UnitMeshBuilder.build(type)
+		var triangles: int = (model.get_child(0) as MeshInstance3D).mesh.get_faces().size() / 3
+		ok(triangles < 6000, "%s has %d triangles" % [Unit.UNIT_DATA[type]["name"], triangles])
+		model.free()
+
+
+func test_health_bar_shows_the_remaining_health_then_hides() -> void:
+	var e := spawn_enemy(3.0, 100.0)
+	await frames(3)
+	ok(not e.health_bar.visible, "bar is visible before any damage")
+	e.take_damage(25.0)
+	ok(e.health_bar.visible, "bar is hidden after damage")
+	ok(absf(e.health_bar.get_instance_shader_parameter("fill") - 0.75) < 0.01, "bar shows %s" % e.health_bar.get_instance_shader_parameter("fill"))
+	e._process(3.5)
+	ok(not e.health_bar.visible, "bar never hides")
+
+
+func test_a_hit_flashes_and_returns_to_the_slow_tint() -> void:
+	var e := spawn_enemy(3.0)
+	await frames(3)
+	e.apply_slow(0.5, 5.0)
+	var slow_color := enemy_color(e)
+	e.take_damage(1.0)
+	ok(enemy_color(e) != slow_color, "no flash on hit")
+	e._process(0.2)
+	eq(enemy_color(e), slow_color, "colour after the flash")
+
+
+func test_hit_sparks_are_capped() -> void:
+	var e := spawn_enemy(3.0)
+	await frames(3)
+	for i in 60:
+		e.take_damage(1.0)
+	ok(get_tree().get_node_count_in_group("HitEffect") > 0, "no sparks at all")
+	ok(get_tree().get_node_count_in_group("HitEffect") <= 20, "%d sparks alive" % get_tree().get_node_count_in_group("HitEffect"))
+
+
+func test_3d_resolution_is_capped_on_dense_screens() -> void:
+	var map := node("MapManager")
+	eq(map.render_scale_for(720.0), 1.0, "scale on a 720p window")
+	eq(map.render_scale_for(1080.0), 1.0, "scale on a 1080p window")
+	eq(map.render_scale_for(1440.0), 0.75, "scale on a phone with 1440 physical rows")

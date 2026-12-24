@@ -28,8 +28,7 @@ var heal_tick_acc: float = 0.0
 
 # --- Nodes ---
 @onready var model: Node3D = $CharacterBody3D/Model
-@onready var health_bar_sprite: Sprite3D = $CharacterBody3D/HealthBarSprite
-@onready var progress_bar: ProgressBar = $CharacterBody3D/HealthBarViewport/ProgressBar
+@onready var health_bar: MeshInstance3D = $CharacterBody3D/HealthBar
 
 # --- Model ---
 const LEAN: float = deg_to_rad(-26.0)     # tilts the face from under the cap up to the camera
@@ -37,10 +36,15 @@ const MAX_TURN: float = deg_to_rad(70.0)  # never turns its back to the camera
 const MODEL_SCALE: float = 1.25
 const SLOW_TINT := Color(0.5, 0.7, 1.0)
 const HIT_TINT := Color(1.0, 0.35, 0.3)
-var _materials: Array[StandardMaterial3D] = []   # this enemy's own copies, for tinting
+const HIT_FLASH_SEC: float = 0.1
+const BAR_SEC: float = 3.0
+const MAX_SPARKS: int = 20                # hit effects alive at the same time
+static var _tints: Dictionary = {}        # tint colour -> material shared by all enemies
+var _body: MeshInstance3D = null
+var _flash_timer: float = 0.0
+var _bar_timer: float = 0.0
 var _yaw: float = 0.0
 var _walk: float = randf() * TAU
-var health_hide_timer: SceneTreeTimer = null
 
 # --- Poison State ---
 var poison_timer: float = 0.0
@@ -54,7 +58,7 @@ func _ready():
 	base_speed = speed
 	# Only the CharacterBody3D child is in the "Enemy" group (set in Enemy.tscn).
 	# Adding this root as well made every area attack hit twice.
-	health_bar_sprite.hide()
+	health_bar.hide()
 	_setup_model.call_deferred() # the variant is set right after the enemy is added
 
 func _setup_model() -> void:
@@ -62,12 +66,9 @@ func _setup_model() -> void:
 		return # already gone, e.g. killed in the frame it appeared
 	var root := EnemyMeshBuilder.build(variant)
 	model.add_child(root)
-	var body := root.get_child(0) as MeshInstance3D
-	for i in body.mesh.get_surface_count():
-		var material := body.mesh.surface_get_material(i).duplicate() as StandardMaterial3D
-		body.set_surface_override_material(i, material)
-		_materials.append(material)
-	health_bar_sprite.position.y = body.mesh.get_aabb().size.y * MODEL_SCALE + 0.2
+	_body = root.get_child(0) as MeshInstance3D
+	_update_tint()
+	health_bar.position.y = _body.mesh.get_aabb().size.y * MODEL_SCALE + 0.35
 	_yaw = _travel_yaw()
 	_animate(0.0)
 
@@ -86,7 +87,7 @@ func _animate(delta: float) -> void:
 func apply_slow(factor: float, duration: float):
 	slow_timer = duration
 	speed = base_speed * factor
-	_set_tint(SLOW_TINT)
+	_update_tint()
 
 func apply_poison(dps: float, duration: float):
 	# Refreshing must not reset the tick accumulator, or fast attackers would
@@ -94,9 +95,15 @@ func apply_poison(dps: float, duration: float):
 	poison_dps = maxf(poison_dps, dps)
 	poison_timer = maxf(poison_timer, duration)
 
-func _set_tint(color: Color) -> void:
-	for material in _materials:
+func _update_tint() -> void:
+	if not _body:
+		return
+	var color := HIT_TINT if _flash_timer > 0 else SLOW_TINT if slow_timer > 0 else Color.WHITE
+	if not _tints.has(color):
+		var material := CartoonMesh.toon_material().duplicate() as StandardMaterial3D
 		material.albedo_color = color
+		_tints[color] = material
+	_body.material_override = _tints[color]
 
 func _process(delta):
 	# Handle slow decay
@@ -104,7 +111,16 @@ func _process(delta):
 		slow_timer -= delta
 		if slow_timer <= 0:
 			speed = base_speed
-			_set_tint(Color.WHITE)
+			_update_tint()
+
+	if _flash_timer > 0:
+		_flash_timer -= delta
+		if _flash_timer <= 0:
+			_update_tint()
+	if _bar_timer > 0:
+		_bar_timer -= delta
+		if _bar_timer <= 0:
+			health_bar.hide()
 
 	# Handle poison tick
 	if poison_timer > 0:
@@ -140,21 +156,13 @@ func take_damage(amount: float):
 		return
 	current_health -= amount * damage_resistance
 	
-	# Update Health Bar
-	progress_bar.value = (current_health / max_health) * 100.0
-	health_bar_sprite.show()
-	
-	# Reset hide timer
-	_start_health_hide_timer()
-	
-	# Visual feedback: Flash
-	_set_tint(HIT_TINT)
-	get_tree().create_timer(0.1).timeout.connect(func():
-		if is_instance_valid(self):
-			_set_tint(SLOW_TINT if slow_timer > 0 else Color.WHITE)
-	)
-	
-	if hit_effect_scene:
+	_update_health_bar()
+	health_bar.show()
+	_bar_timer = BAR_SEC
+	_flash_timer = HIT_FLASH_SEC
+	_update_tint()
+
+	if hit_effect_scene and get_tree().get_node_count_in_group("HitEffect") < MAX_SPARKS:
 		var effect = hit_effect_scene.instantiate()
 		# Position first: the particles start emitting as soon as they enter the tree.
 		effect.position = global_position + Vector3(0, 0.5, 0)
@@ -163,17 +171,8 @@ func take_damage(amount: float):
 	if current_health <= 0:
 		die()
 
-func _start_health_hide_timer():
-	# Use a simple counter or a tween to hide
-	var timer_id = "health_hide_" + str(get_instance_id())
-	if has_meta(timer_id):
-		var old_tween = get_meta(timer_id) as Tween
-		if old_tween: old_tween.kill()
-	
-	var hide_tween = create_tween()
-	set_meta(timer_id, hide_tween)
-	hide_tween.tween_interval(3.0) # Show for 3 seconds
-	hide_tween.tween_callback(func(): health_bar_sprite.hide())
+func _update_health_bar() -> void:
+	health_bar.set_instance_shader_parameter("fill", clampf(current_health / max_health, 0.0, 1.0))
 
 func reach_base():
 	is_dead = true
@@ -197,7 +196,7 @@ func _heal_nearby_enemies() -> void:
 		if global_position.distance_to(enemy.global_position) <= HEAL_RADIUS:
 			var heal_amount: float = enemy.max_health * HEAL_PCT_PER_SEC
 			enemy.current_health = min(enemy.current_health + heal_amount, enemy.max_health)
-			enemy.progress_bar.value = (enemy.current_health / enemy.max_health) * 100.0
+			enemy._update_health_bar()
 
 func _spawn_gold_popup() -> void:
 	var label := Label3D.new()
@@ -216,4 +215,5 @@ func _spawn_gold_popup() -> void:
 	tween.tween_property(label, "global_position",
 		label.global_position + Vector3(0, 2.2, 0), 1.1)
 	tween.tween_property(label, "modulate:a", 0.0, 1.1)
+	tween.tween_property(label, "outline_modulate:a", 0.0, 1.1)
 	tween.chain().tween_callback(label.queue_free)
