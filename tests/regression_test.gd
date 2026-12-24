@@ -117,6 +117,36 @@ func click(pos: Vector2) -> void:
 		await frames(2)
 
 
+## Press, move and release through the engine's own input path, so it adds the
+## emulated touch (or mouse) events exactly as it does for a player.
+func drag(from: Vector2, to: Vector2, finger := false) -> void:
+	const STEPS := 8
+	node("HUD").intro_panel.hide() # covers the middle of the map
+	var to_window := get_viewport().get_final_transform()
+	from = to_window * from
+	to = to_window * to
+	for i in STEPS + 2: # first = press, last = release
+		var is_button := i == 0 or i == STEPS + 1
+		var e: InputEvent
+		if finger:
+			e = InputEventScreenTouch.new() if is_button else InputEventScreenDrag.new()
+		else:
+			e = InputEventMouseButton.new() if is_button else InputEventMouseMotion.new()
+			e.button_mask = 0 if i == STEPS + 1 else MOUSE_BUTTON_MASK_LEFT
+			if is_button:
+				e.button_index = MOUSE_BUTTON_LEFT
+		e.position = from.lerp(to, clampf(float(i) / STEPS, 0.0, 1.0))
+		if is_button:
+			e.pressed = i == 0
+		else:
+			e.relative = (to - from) / STEPS
+		if not finger:
+			e.global_position = e.position
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		await frames(2)
+
+
 func buy_first_slot() -> Unit:
 	var shop := node("ShopManager")
 	shop.current_gold = 100
@@ -542,6 +572,83 @@ func test_click_on_shop_does_not_place_unit_under_it() -> void:
 	await click(node("HUD").reroll_button.get_global_rect().get_center())
 	ok(node("PlacementManager").is_placing, "clicking the shop dropped the held unit")
 	eq(u.global_position, before, "held unit position")
+
+
+func test_dragging_a_unit_does_not_pan_the_camera() -> void:
+	var cam: Camera3D = node("Camera3D")
+	var u := spawn_unit(UNIT.VINE_GOLEM, 1, Vector3(3, 0, 3))
+	await frames(5)
+	var before := cam.global_position
+	await drag(cam.unproject_position(Vector3(3, 0.5, 3)), cam.unproject_position(Vector3(-4, 0, 4)))
+	eq(cam.global_position, before, "camera position after moving a unit")
+	ok(u.global_position.distance_to(Vector3(-4, 0, 4)) < 1.0, "unit ended at %s" % u.global_position)
+	ok(not node("PlacementManager").is_placing, "still holding the unit")
+
+
+func test_dragging_a_just_bought_unit_moves_it_not_the_camera() -> void:
+	var cam: Camera3D = node("Camera3D")
+	var u := await buy_first_slot()
+	var before := cam.global_position
+	await drag(cam.unproject_position(u.global_position), cam.unproject_position(Vector3(5, 0, 5)))
+	eq(cam.global_position, before, "camera position after dragging the bought unit")
+	ok(u.global_position.distance_to(Vector3(5, 0, 5)) < 1.0, "unit ended at %s" % u.global_position)
+	ok(not node("PlacementManager").is_placing, "still holding the unit")
+
+
+func test_a_finger_drags_a_just_bought_unit() -> void:
+	var cam: Camera3D = node("Camera3D")
+	var u := await buy_first_slot()
+	var before := cam.global_position
+	await drag(cam.unproject_position(u.global_position), cam.unproject_position(Vector3(5, 0, 5)), true)
+	eq(cam.global_position, before, "camera position after dragging with a finger")
+	ok(u.global_position.distance_to(Vector3(5, 0, 5)) < 1.0, "unit ended at %s" % u.global_position)
+
+
+func test_pressing_just_beside_a_unit_still_grabs_it() -> void:
+	var cam: Camera3D = node("Camera3D")
+	var u := spawn_unit(UNIT.VINE_GOLEM, 1, Vector3(3, 0, 3))
+	await frames(5)
+	var before := cam.global_position
+	var beside := cam.unproject_position(Vector3(3, 0.5, 3)) + Vector2(38, 0)
+	await drag(beside, cam.unproject_position(Vector3(-4, 0, 4)))
+	eq(cam.global_position, before, "camera position after a near miss")
+	ok(u.global_position.distance_to(Vector3(-4, 0, 4)) < 1.0, "unit ended at %s" % u.global_position)
+
+
+func test_panning_the_map_keeps_the_bought_unit_in_hand() -> void:
+	var cam: Camera3D = node("Camera3D")
+	await buy_first_slot()
+	var before := cam.global_position
+	await drag(cam.unproject_position(Vector3(-5, 0, 5)), cam.unproject_position(Vector3(-2, 0, 5)))
+	ok(cam.global_position.x < before.x - 0.5, "camera did not pan")
+	ok(node("PlacementManager").is_placing, "panning dropped the unit")
+
+
+func test_clicking_a_unit_selects_it_without_picking_it_up() -> void:
+	var u := spawn_unit(UNIT.VINE_GOLEM, 1, Vector3(3, 0, 3))
+	await frames(5)
+	node("HUD").intro_panel.hide()
+	await click(node("Camera3D").unproject_position(Vector3(3, 0.5, 3)))
+	eq(node("PlacementManager").selected_unit_locked, u, "selected unit")
+	eq(u.global_position, Vector3(3, 0, 3), "position after a plain click")
+
+
+func test_dragging_the_ground_pans_the_camera() -> void:
+	var cam: Camera3D = node("Camera3D")
+	var before := cam.global_position
+	await drag(cam.unproject_position(Vector3(-4, 0, 4)), cam.unproject_position(Vector3(-1, 0, 4)))
+	ok(cam.global_position.x < before.x - 0.5, "camera did not pan")
+
+
+func test_releasing_a_unit_over_the_shop_ends_the_drag() -> void:
+	var cam: Camera3D = node("Camera3D")
+	spawn_unit(UNIT.VINE_GOLEM, 1, Vector3(3, 0, 3))
+	await frames(5)
+	await drag(cam.unproject_position(Vector3(3, 0.5, 3)), node("HUD").reroll_button.get_global_rect().get_center())
+	ok(not node("PlacementManager").is_placing, "still holding the unit")
+	var before := cam.global_position
+	await drag(cam.unproject_position(Vector3(-4, 0, 4)), cam.unproject_position(Vector3(-1, 0, 4)))
+	ok(cam.global_position.x < before.x - 0.5, "camera no longer pans")
 
 
 func test_units_leave_the_new_path_on_stage_change() -> void:

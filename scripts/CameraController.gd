@@ -25,9 +25,8 @@ func _unhandled_input(event):
 
 	elif event is InputEventScreenDrag:
 		touch_points[event.index] = event.position
-		# 유닛 드래그 중(_shop_mode=false, is_placing=true)에는 카메라 패닝 차단
-		# PlacementManager가 해당 이벤트를 handled로 마킹하므로 _unhandled_input까지 오지 않음.
-		# 상점 모드(is_placing=true, _shop_mode=true)에서는 카메라 패닝 허용.
+		if placement_manager and placement_manager.is_grabbing_unit():
+			return
 		if touch_points.size() == 1:
 			_handle_pan(event.relative)
 		elif touch_points.size() == 2:

@@ -10,19 +10,20 @@ extends Node3D
 var selected_unit: Unit = null        # 현재 배치 중인 유닛
 var selected_unit_locked: Unit = null # 정보 패널에 표시 중인 유닛
 var is_placing: bool = false          # 배치 모드 여부
-var is_dragging: bool = false         # CameraController 호환용 (레거시, 미사용)
 
 # 탭 감지 (TAP_MAX_DIST 이하로 움직이면 탭으로 인식)
 const TAP_MAX_DIST: float = 20.0
+const GRAB_RADIUS: float = 48.0       # 유닛 중심에서 이 거리(px) 안을 눌러도 잡힘
 const PATH_CLEARANCE: float = 1.2     # 경로 중심에서 유닛까지 최소 거리
 const CABIN_CLEARANCE: float = 2.2    # 맵 중앙 오두막에서 유닛까지 최소 거리
 var _touch_start: Dictionary = {}     # touch index → 시작 Vector2
 
-# 드래그 배치 전용 (기존 유닛 이동)
+# 끌어서 옮기기 (놓인 유닛, 방금 구매한 유닛 공통)
 var _drag_touch_index: int = -1       # 드래그 추적 중인 손가락 인덱스 (-1=없음)
-var _drag_candidate: Unit = null      # press 직후 감지된 유닛 (드래그 시작 후보)
+var _drag_candidate: Unit = null      # 누르고 있는 유닛
+var _drag_started: bool = false       # TAP_MAX_DIST 넘게 움직여 실제로 끌기 시작했는가
 var _origin_pos: Vector3 = Vector3.ZERO  # 이동 취소 시 되돌아갈 위치
-var _shop_mode: bool = false          # true=상점 구매(탭 배치), false=기존 유닛(드래그)
+var _shop_mode: bool = false          # true=상점 구매(취소 시 환불), false=기존 유닛 이동
 
 @onready var hud = get_tree().root.find_child("HUD", true, false)
 
@@ -41,84 +42,76 @@ func _process(_delta: float) -> void:
 			hud.hide_unit_info()
 
 # ── Input ──────────────────────────────────────────────────────────────────────
+# 마우스도 엔진이 터치 이벤트로 바꿔 주므로 터치만 처리한다. 둘 다 처리하면 클릭
+# 한 번이 두 번 적용된다. 터치스크린이 있는 기기에서는 이 변환이 기본으로 꺼져 있다.
+func _ready() -> void:
+	Input.emulate_touch_from_mouse = true
+
 # _unhandled_input: UI 버튼이 먼저 입력을 받으므로, 버튼 클릭이 그 아래 땅을 누르지 않는다.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_on_screen_touch(event)
 	elif event is InputEventScreenDrag:
 		_on_screen_drag(event)
-	elif event is InputEventMouseButton:
-		_on_mouse_button(event)
-	elif event is InputEventMouseMotion:
-		_on_mouse_motion(event)
 
 # 터치 press / release 처리
 func _on_screen_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
 		_touch_start[event.index] = event.position
-		# 배치 중이 아닐 때 유닛 위를 누르면 드래그 후보 등록
-		if not is_placing:
-			var unit := _raycast_unit(event.position)
-			if unit:
-				_drag_candidate = unit
-				_drag_touch_index = event.index
-	else:
-		# 시작점이 없으면 UI 위에서 누른 터치 → 탭이 아님
-		var start := _touch_start.get(event.index, Vector2.INF) as Vector2
-		_touch_start.erase(event.index)
-		var is_tap := start.is_finite() and event.position.distance_to(start) <= TAP_MAX_DIST
-
-		if event.index == _drag_touch_index:
-			_drag_touch_index = -1
-			_drag_candidate = null
-			if is_placing and not _shop_mode:
-				# 드래그 배치 중 손가락 뗌 → 현재 위치에 배치 확정
-				get_viewport().set_input_as_handled()
-				_finish_placement_at_current_pos()
-				return
-			# 드래그 없이 뗌 → 탭으로 처리
-			if is_tap:
-				_handle_tap(event.position)
-		elif is_tap:
-			_handle_tap(event.position)
-
-# 터치 드래그 처리
-func _on_screen_drag(event: InputEventScreenDrag) -> void:
-	# 드래그 후보 → 드래그 배치 모드 시작
-	if event.index == _drag_touch_index and _drag_candidate != null and not is_placing:
-		_shop_mode = false
-		start_placement(_drag_candidate)
-		_drag_candidate = null
-
-	# 드래그 배치 중: 유닛이 손가락 따라가기
-	if is_placing and not _shop_mode and event.index == _drag_touch_index:
-		_move_unit_to(event.position)
-		get_viewport().set_input_as_handled()  # 카메라 패닝 차단
-
-# PC 마우스 버튼 처리
-func _on_mouse_button(event: InputEventMouseButton) -> void:
-	if event.button_index != MOUSE_BUTTON_LEFT:
+		if not is_grabbing_unit():
+			_drag_candidate = _find_grabbable_unit(event.position)
+			_drag_touch_index = event.index if _drag_candidate else -1
 		return
-	if event.pressed:
-		# 배치 중이 아닐 때 유닛 클릭 → 즉시 드래그 모드
-		if not is_placing:
-			var unit := _raycast_unit(event.position)
-			if unit:
-				_shop_mode = false
-				_drag_touch_index = 0  # 마우스 = index 0
-				start_placement(unit)
-				return
-		_handle_tap(event.position)
-	else:
-		# 마우스 버튼 뗌
-		if is_placing and not _shop_mode:
-			_finish_placement_at_current_pos()
-		_drag_touch_index = -1
 
-# PC 마우스 이동 처리 (드래그 중 유닛 이동)
-func _on_mouse_motion(event: InputEventMouseMotion) -> void:
-	if is_placing and not _shop_mode and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
-		_move_unit_to(event.position)
+	# 시작점이 없으면 UI 위에서 누른 터치 → 탭이 아님
+	var start := _touch_start.get(event.index, Vector2.INF) as Vector2
+	_touch_start.erase(event.index)
+	if event.index == _drag_touch_index:
+		var moved := _drag_started
+		_release_grab()
+		if moved:
+			_finish_placement_at_current_pos()
+			return
+	if start.is_finite() and event.position.distance_to(start) <= TAP_MAX_DIST:
+		_handle_tap(event.position)
+
+# 터치 드래그 처리 — 잡은 유닛이 손가락을 따라간다
+func _on_screen_drag(event: InputEventScreenDrag) -> void:
+	if event.index != _drag_touch_index or not is_grabbing_unit():
+		return
+	if not _drag_started:
+		if event.position.distance_to(_touch_start[event.index]) <= TAP_MAX_DIST:
+			return # 아직 탭일 수 있음
+		_drag_started = true
+		if not is_placing:
+			start_placement(_drag_candidate)
+	_move_unit_to(event.position)
+
+## 유닛을 누르고 있는가. 이 동안 CameraController는 맵을 움직이지 않는다.
+func is_grabbing_unit() -> bool:
+	return is_instance_valid(_drag_candidate)
+
+func _release_grab() -> void:
+	_drag_candidate = null
+	_drag_touch_index = -1
+	_drag_started = false
+
+## 누른 자리의 유닛, 살짝 빗나갔으면 GRAB_RADIUS 안에서 가장 가까운 유닛.
+## 구매한 유닛을 들고 있을 때는 그 유닛만 잡을 수 있다.
+func _find_grabbable_unit(screen_pos: Vector2) -> Unit:
+	var hit := _raycast_unit(screen_pos)
+	if hit and (not is_placing or hit == selected_unit):
+		return hit
+	var best: Unit = null
+	var best_dist := GRAB_RADIUS
+	for u: Unit in get_tree().get_nodes_in_group("Unit"):
+		if u.is_queued_for_deletion() or (is_placing and u != selected_unit):
+			continue
+		var dist := camera.unproject_position(u.global_position + Vector3.UP * 0.5).distance_to(screen_pos)
+		if dist < best_dist:
+			best = u
+			best_dist = dist
+	return best
 
 # 유닛을 화면 좌표의 지면 위치로 이동
 func _move_unit_to(screen_pos: Vector2) -> void:
@@ -173,7 +166,6 @@ func start_placement(unit: Unit) -> void:
 	unit.is_dragging = true
 	unit.global_position.y = 0.8     # 들어올려 배치 중임을 시각적으로 표시
 	is_placing = true
-	is_dragging = true
 	unit.set_selected(true)
 	if hud:
 		hud.show_unit_info(unit, true)
@@ -204,9 +196,8 @@ func end_placement() -> void:
 		selected_unit.is_dragging = false
 	selected_unit = null
 	is_placing = false
-	is_dragging = false
 	_shop_mode = false
-	_drag_touch_index = -1
+	_release_grab()
 	GameEvents.placement_mode_changed.emit(false)
 
 ## 배치 취소 — 구매한 유닛은 환불, 이동 중이던 유닛은 원래 자리로
@@ -230,8 +221,6 @@ func begin_placement_from_shop(unit: Unit) -> void:
 	unit.global_position = find_safe_position(Vector3.ZERO, unit)
 	_shop_mode = true
 	start_placement(unit)
-	# 상점 모드에서는 카메라 패닝 허용 (is_dragging = false)
-	is_dragging = false
 
 ## ShopManager 호환용
 func force_drop_current() -> void:
