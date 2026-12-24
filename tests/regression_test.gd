@@ -1,0 +1,550 @@
+extends Node
+## Headless regression tests. Every test runs against the real Main.tscn.
+##   godot --headless --fixed-fps 60 --path . res://tests/regression.tscn
+##   (optional) TEST_FILTER=poison  runs only tests whose name contains "poison"
+## Exit code: 0 = all passed, 1 = failure.
+
+const UNIT := Unit.UnitType
+
+var _failures: Array[String] = []
+var _current: String = ""
+
+
+func _ready() -> void:
+	# Never touch the player's real save.
+	SkillTree.save_path = "user://regression_test.cfg"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Live on root so this node survives the scene changes the tests make.
+	_run.call_deferred()
+
+
+func _run() -> void:
+	get_tree().current_scene = null
+	var filter := OS.get_environment("TEST_FILTER")
+	var ran := 0
+	for m in get_method_list():
+		var test_name: String = m["name"]
+		if not test_name.begins_with("test_") or (filter != "" and filter not in test_name):
+			continue
+		_current = test_name
+		var before := _failures.size()
+		await _fresh_game()
+		await call(test_name)
+		ran += 1
+		print("%s  %s" % ["PASS" if _failures.size() == before else "FAIL", test_name])
+	for f in _failures:
+		print("  ✗ ", f)
+	print("RESULT %d run, %d failed assertions" % [ran, _failures.size()])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SkillTree.save_path))
+	get_tree().quit(1 if ran == 0 or not _failures.is_empty() else 0)
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+
+func eq(actual: Variant, expected: Variant, what: String) -> void:
+	var same: bool = is_equal_approx(actual, expected) if (actual is float or expected is float) else actual == expected
+	if not same:
+		_failures.append("%s: %s — expected %s, got %s" % [_current, what, expected, actual])
+
+
+func ok(condition: bool, what: String) -> void:
+	if not condition:
+		_failures.append("%s: %s" % [_current, what])
+
+
+func node(node_name: String) -> Node:
+	return get_tree().root.find_child(node_name, true, false)
+
+
+func frames(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func units() -> Array:
+	return get_tree().get_nodes_in_group("Unit").filter(func(u): return not u.is_queued_for_deletion())
+
+
+## Reset meta state and load a new Main scene with waves stopped.
+func _fresh_game() -> void:
+	get_tree().paused = false
+	for u in get_tree().get_nodes_in_group("Unit"):
+		u.free()
+	RelicManager._on_run_ended(0, 0, 0)
+	for id in SkillTree.node_levels:
+		SkillTree.node_levels[id] = 0
+	SkillTree.run_history.clear()
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+	await frames(6)
+	node("WaveManager").timer.stop()
+	node("PlacementManager").set_process(false)
+
+
+func spawn_unit(type: int, stars: int = 1, pos: Vector3 = Vector3(3, 0, 3)) -> Unit:
+	var u: Unit = load("res://scenes/Unit.tscn").instantiate()
+	u.unit_type = type as Unit.UnitType
+	u.stars = stars
+	get_tree().current_scene.add_child(u)
+	u.global_position = pos
+	u.set_physics_process(false)
+	return u
+
+
+func spawn_enemy(prog: float, hp: float = 100000.0, spd: float = 0.0) -> Enemy:
+	var e: Enemy = load("res://scenes/Enemy.tscn").instantiate()
+	node("EnemyPath").add_child(e)
+	e.progress = prog
+	e.max_health = hp
+	e.current_health = hp
+	e.speed = spd
+	e.base_speed = spd
+	return e
+
+
+## A press + release as the engine delivers it: touch (emulated) and mouse.
+func click(pos: Vector2) -> void:
+	for pressed: bool in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.position = pos
+		touch.pressed = pressed
+		get_viewport().push_input(touch, true)
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.position = pos
+		mouse.global_position = pos
+		mouse.pressed = pressed
+		get_viewport().push_input(mouse, true)
+		await frames(2)
+
+
+func buy_first_slot() -> Unit:
+	var shop := node("ShopManager")
+	shop.current_gold = 100
+	shop.buy_unit_from_slot(0)
+	await frames(3)
+	return node("PlacementManager").selected_unit
+
+
+# ── Run lifecycle ────────────────────────────────────────────────────────────
+
+func test_restart_removes_previous_units() -> void:
+	node("ShopManager").reroll(true)
+	await buy_first_slot()
+	node("PlacementManager").force_drop_current()
+	RelicManager._spawn_free_unit()
+	await frames(3)
+	ok(units().size() > 0, "setup should leave units on the field")
+	node("HUD")._on_restart_button_pressed()
+	await frames(6)
+	eq(units().size(), 0, "units on field after restart")
+
+
+func test_synergies_reset_on_new_run() -> void:
+	spawn_unit(UNIT.SONGBIRD)
+	UnitManager.update_synergies()
+	node("HUD")._on_restart_button_pressed()
+	await frames(6)
+	eq(UnitManager.active_synergies[Unit.Tag.MUSIC]["count"], 0, "music count in new run")
+
+
+func test_run_result_recorded_once() -> void:
+	node("Cabin").current_health = 1.0
+	GameEvents.base_damaged.emit(1)
+	GameEvents.base_damaged.emit(1)
+	eq(SkillTree.run_history.size(), 1, "run history entries")
+
+
+# ── Skill tree ───────────────────────────────────────────────────────────────
+
+func test_every_skill_id_used_in_code_exists() -> void:
+	var regex := RegEx.create_from_string("is_unlocked\\(\"([a-z_]+)\"\\)")
+	for file in DirAccess.get_files_at("res://scripts"):
+		if not file.ends_with(".gd"):
+			continue
+		for m in regex.search_all(FileAccess.get_file_as_string("res://scripts/" + file)):
+			ok(SkillTree.SKILL_NODES.has(m.get_string(1)), "%s uses unknown skill id '%s'" % [file, m.get_string(1)])
+
+
+func test_cabin_regen_heals_on_wave_clear() -> void:
+	SkillTree.node_levels["cabin_regen"] = 1
+	node("Cabin").current_health = 10.0
+	GameEvents.wave_finished.emit(1)
+	eq(node("Cabin").current_health, 11.0, "cabin HP")
+
+
+func test_extra_gold_raises_enemy_reward() -> void:
+	SkillTree.node_levels["extra_gold"] = 1
+	node("WaveManager").current_wave = 1
+	node("WaveManager").spawn_enemy()
+	eq(node("EnemyPath").get_child(-1).gold_reward, 3, "wave 1 enemy gold")
+
+
+func test_nature_slow_upgrade_makes_slow_stronger() -> void:
+	SkillTree.node_levels["nature_slow"] = 1
+	var golem := spawn_unit(UNIT.VINE_GOLEM)
+	var enemy := spawn_enemy(8.0, 100000.0, 4.0)
+	await frames(2)
+	golem.target = enemy
+	golem.perform_attack()
+	eq(enemy.speed, 4.0 * 0.3, "speed of slowed enemy (70% slow)")
+
+
+# ── Combat ───────────────────────────────────────────────────────────────────
+
+func test_poison_ticks_while_being_refreshed() -> void:
+	var enemy := spawn_enemy(8.0)
+	await frames(2)
+	for i in 12: # refreshed every 0.5 s for 6 s
+		enemy.apply_poison(4.0, 2.0)
+		await get_tree().create_timer(0.5).timeout
+	ok(enemy.max_health - enemy.current_health >= 20.0, "poison dealt only %.1f in 6 s at 4 dps" % (enemy.max_health - enemy.current_health))
+
+
+func test_weaker_poison_does_not_replace_stronger() -> void:
+	var enemy := spawn_enemy(8.0)
+	enemy.apply_poison(10.0, 2.0)
+	enemy.apply_poison(2.0, 2.0)
+	eq(enemy.poison_dps, 10.0, "active poison dps")
+
+
+func test_enemy_killed_by_poison_does_not_hit_base() -> void:
+	var enemy := spawn_enemy(1.0, 1.0, 100000.0)
+	enemy.apply_poison(50.0, 2.0)
+	enemy.poison_tick_acc = 1.0
+	await frames(3)
+	eq(node("Cabin").current_health, 20.0, "cabin HP")
+
+
+func test_splash_hits_each_enemy_once() -> void:
+	var center := spawn_enemy(8.0)
+	var neighbour := spawn_enemy(9.0)
+	var monkey := spawn_unit(UNIT.ROCK_MONKEY)
+	await frames(2)
+	monkey._aoe_around(center, 10.0, 3.0)
+	eq(neighbour.max_health - neighbour.current_health, 10.0, "splash damage on neighbour")
+
+
+func test_healer_still_heals_neighbours() -> void:
+	var healer := spawn_enemy(8.0)
+	var hurt := spawn_enemy(9.0, 100.0)
+	await frames(2)
+	hurt.current_health = 50.0
+	healer._heal_nearby_enemies()
+	eq(hurt.current_health, 54.0, "healed HP")
+
+
+func test_area_attacks_keep_their_radius_when_starred_up() -> void:
+	var radii := {UNIT.MOLE_SOLDIER: 5.0, UNIT.BOMB_TOAD: 7.0, UNIT.SPORE_MOSS: 6.0, UNIT.DRUM_BEAVER: 7.0}
+	for type: int in radii:
+		for stars: int in [1, 3]:
+			var u := spawn_unit(type, stars, Vector3(0, 0, -6.5))
+			var line: Array = []
+			for k in 29:
+				line.append(spawn_enemy(k * 2.0, 100000.0, 4.0))
+			await frames(4)
+			for e: Enemy in line:
+				e.speed = 4.0
+				e.current_health = e.max_health
+			u.target = line[4]
+			match type:
+				UNIT.MOLE_SOLDIER: u.perform_attack()
+				UNIT.BOMB_TOAD: u._bomb_mega_blast()
+				UNIT.SPORE_MOSS: u._spore_attack()
+				UNIT.DRUM_BEAVER: u._drum_beat_slow()
+			var hits := 0
+			var farthest := 0.0
+			for e: Enemy in line:
+				if e.current_health < e.max_health or e.poison_timer > 0.0 or e.speed < 4.0:
+					hits += 1
+					farthest = maxf(farthest, u.global_position.distance_to(e.global_position))
+			ok(farthest <= radii[type] + 0.01, "%s %d★ (radius %.1f) hit an enemy %.1f m away" % [u.unit_name, stars, radii[type], farthest])
+			ok(farthest > radii[type] - 2.0, "%s %d★ (radius %.1f) only reached %.1f m" % [u.unit_name, stars, radii[type], farthest])
+			node("HUD").show_unit_info(u, true)
+			ok("광역: %.1f" % radii[type] in node("HUD").unit_stats_label.text, "%s info panel does not show its area radius" % u.unit_name)
+			ok(hits > 0, "%s %d★ hit nobody" % [u.unit_name, stars])
+			u.free()
+			for e: Enemy in line:
+				e.free()
+
+
+func test_units_can_target_everything_in_range() -> void:
+	var u := spawn_unit(UNIT.FLAME_WOODPECKER, 1, Vector3(0, 0, -6.5))
+	RelicManager.add_relic("eye_eagle") # range 8.0 -> 9.5
+	var enemy := spawn_enemy(17.0) # (8, 0, -7): 8.0 m away
+	enemy.progress = 18.0
+	await frames(6)
+	ok(u.global_position.distance_to(enemy.global_position) > 8.0, "setup: enemy must be outside base range")
+	u.find_target()
+	ok(u.target != null, "enemy inside boosted range was not detected")
+
+
+func test_hit_effect_starts_at_enemy() -> void:
+	var enemy := spawn_enemy(14.0)
+	await frames(2)
+	var seen: Array = []
+	var watch := func(n: Node) -> void:
+		if n is CPUParticles3D:
+			seen.append(n.position)
+	get_tree().node_added.connect(watch)
+	enemy.take_damage(1.0)
+	get_tree().node_added.disconnect(watch)
+	eq(seen, [enemy.global_position + Vector3(0, 0.5, 0)], "effect position when it starts emitting")
+
+
+# ── Relics ───────────────────────────────────────────────────────────────────
+
+func test_stat_relics_affect_placed_units() -> void:
+	var u := spawn_unit(UNIT.VINE_GOLEM)
+	for id in ["stone_sharp", "feather_light", "shield_worn", "eye_eagle"]:
+		RelicManager.add_relic(id)
+	eq(u.attack_damage, 22.0 * 1.1, "attack")
+	eq(u.attack_speed, 0.8 * 1.12 * 1.10, "attack speed")
+	eq(u.attack_range, 4.0, "range")
+
+
+func test_chord_sky_follows_music_synergy() -> void:
+	var u := spawn_unit(UNIT.VINE_GOLEM)
+	RelicManager.add_relic("chord_sky")
+	eq(u.attack_speed, 0.8, "speed without music")
+	var bird := spawn_unit(UNIT.SONGBIRD)
+	UnitManager.update_synergies()
+	eq(u.attack_speed, 0.8 * 1.2, "speed with music")
+	bird.free()
+	UnitManager.update_synergies()
+	eq(u.attack_speed, 0.8, "speed after music is gone")
+
+
+func test_moonlight_survives_star_upgrade() -> void:
+	RelicManager.owned_relics.append("sword_moonlight")
+	var u := spawn_unit(UNIT.VINE_GOLEM)
+	RelicManager._on_wave_started(1)
+	eq(u.attack_damage, 33.0, "attack while blessed")
+	u.upgrade_star()
+	eq(u.attack_damage, 49.5, "attack after upgrade while blessed")
+	RelicManager._on_wave_finished(1)
+	eq(u.attack_damage, 33.0, "2★ attack after the wave")
+
+
+func test_oath_steel_expires_after_retrigger() -> void:
+	var u := spawn_unit(UNIT.VINE_GOLEM)
+	RelicManager.trigger_oath_steel(u.global_position)
+	RelicManager.trigger_oath_steel(u.global_position)
+	eq(u.attack_damage, 27.5, "attack while buffed (no stacking)")
+	RelicManager._process(6.0)
+	eq(u.attack_damage, 22.0, "attack after expiry")
+
+
+func test_mirror_clone_is_not_a_real_unit() -> void:
+	RelicManager.owned_relics.append("mirror_clone")
+	spawn_unit(UNIT.VINE_GOLEM, 1, Vector3(3, 0, 3))
+	await frames(1)
+	RelicManager._spawn_mirror_clone()
+	var clone: Unit = RelicManager._mirror_units[0]
+	var second := spawn_unit(UNIT.VINE_GOLEM, 1, Vector3(-3, 0, 3))
+	UnitManager.check_combination(second)
+	await frames(12)
+	if not is_instance_valid(clone):
+		ok(false, "clone was consumed by a merge")
+		return
+	eq(units().size(), 3, "units after placing the 2nd real golem next to a clone")
+	eq(node("ShopManager")._count_active_units(), 2, "occupied unit slots")
+	var gold: int = node("ShopManager").current_gold
+	clone.sell()
+	eq(node("ShopManager").current_gold, gold, "gold after trying to sell the clone")
+	node("HUD").show_unit_info(clone, true)
+	ok(not node("HUD").sell_button.visible, "sell button is offered for a clone")
+
+
+func test_free_unit_updates_synergies_and_stays_clear() -> void:
+	for i in 8:
+		RelicManager._spawn_free_unit()
+	await frames(12)
+	var total := 0
+	for tag in UnitManager.active_synergies:
+		total += UnitManager.active_synergies[tag]["count"]
+	ok(total > 0, "synergies ignore free units")
+	for u: Unit in units():
+		ok(u.global_position.length() > 2.0, "free unit inside the cabin at %s" % u.global_position)
+		ok(_path_distance(u.global_position) >= 1.19, "free unit on the path at %s" % u.global_position)
+
+
+func _path_distance(pos: Vector3) -> float:
+	var path: Path3D = node("EnemyPath")
+	return pos.distance_to(path.curve.get_closest_point(pos))
+
+
+# ── Economy ──────────────────────────────────────────────────────────────────
+
+func test_discounted_units_cannot_be_sold_for_profit() -> void:
+	RelicManager.owned_relics.append_array(["contract_trader", "hand_midas"])
+	node("ShopManager").reroll(true)
+	var u := await buy_first_slot()
+	node("PlacementManager").force_drop_current()
+	u.sell()
+	eq(node("ShopManager").current_gold, 100, "gold after buying and selling at 100% refund")
+
+
+func test_merged_unit_refunds_what_was_paid() -> void:
+	RelicManager.owned_relics.append("hand_midas")
+	var u := spawn_unit(UNIT.MOLE_SOLDIER, 1, Vector3(3, 0, 3))
+	spawn_unit(UNIT.MOLE_SOLDIER, 1, Vector3(-3, 0, 3))
+	spawn_unit(UNIT.MOLE_SOLDIER, 1, Vector3(3, 0, -3))
+	UnitManager.check_combination(u)
+	await frames(12)
+	eq(u.stars, 2, "stars")
+	var gold: int = node("ShopManager").current_gold
+	u.sell()
+	eq(node("ShopManager").current_gold - gold, 24, "refund for three 8G units")
+
+
+func test_held_unit_occupies_a_slot() -> void:
+	for i in 7:
+		spawn_unit(i, 1, Vector3(-4.5 + i * 1.5, 0, 5))
+	node("ShopManager").reroll(true)
+	await buy_first_slot()
+	node("ShopManager").buy_unit_from_slot(1)
+	await frames(3)
+	eq(units().size(), 8, "units with a limit of 8")
+
+
+# ── Shop UI ──────────────────────────────────────────────────────────────────
+
+func test_level_up_button_shows_real_cost() -> void:
+	var shop := node("ShopManager")
+	var hud := node("HUD")
+	for level in [1, 2, 3, 4]:
+		shop.base_level = level
+		var cost: int = shop.LEVEL_UP_COSTS[level - 1]
+		hud._update_level_up_btn_state(level, cost - 1)
+		ok(str(cost) in hud.level_up_btn.text, "Lv%d button says '%s', cost is %d" % [level, hud.level_up_btn.text, cost])
+		ok(hud.level_up_btn.disabled, "Lv%d button enabled with %d gold" % [level, cost - 1])
+
+
+func _slot_buttons() -> Array:
+	return node("ShopUI").find_children("Slot*", "Button", true, false)
+
+
+func test_all_seven_slots_visible_and_buyable() -> void:
+	var shop := node("ShopManager")
+	shop.base_level = 5
+	shop.reroll(true)
+	await frames(3)
+	eq(_slot_buttons().filter(func(b): return b.visible).size(), 7, "visible slots at base Lv5")
+	if _slot_buttons().size() == 7:
+		shop.current_gold = 100
+		_slot_buttons()[6].pressed.emit()
+		ok(shop.shop_slots[6].is_sold, "7th slot cannot be bought")
+		await frames(3)
+
+
+func test_side_panel_controls_do_not_overlap() -> void:
+	var hud := node("HUD")
+	var shop := node("ShopManager")
+	shop.base_level = 5
+	shop.reroll(true)
+	await frames(3)
+	var controls: Array = _slot_buttons() + [hud.reroll_button, hud.level_up_btn, hud.base_level_label, hud.unit_slot_label]
+	var screen: Rect2 = hud.shop_bg.get_global_rect()
+	for i in controls.size():
+		var a: Rect2 = controls[i].get_global_rect()
+		ok(screen.encloses(a), "%s %s outside shop panel %s" % [controls[i].text.left(12), a, screen])
+		for j in range(i + 1, controls.size()):
+			ok(not a.intersects(controls[j].get_global_rect()), "'%s' overlaps '%s'" % [controls[i].text.left(12), controls[j].text.left(12)])
+
+
+func test_shop_shows_discounted_price() -> void:
+	RelicManager.add_relic("contract_trader")
+	await frames(2)
+	var item: Dictionary = node("ShopManager").shop_slots[0]
+	ok(_slot_buttons()[0].text.ends_with("%d G" % (item.cost - 3)), "button says '%s', price is %d" % [_slot_buttons()[0].text, item.cost - 3])
+
+
+func test_sell_button_is_on_screen() -> void:
+	var hud := node("HUD")
+	hud.show_unit_info(spawn_unit(UNIT.MOLE_SOLDIER), true) # longest stat text
+	await frames(3)
+	var sell: Rect2 = hud.sell_button.get_global_rect()
+	ok(Rect2(0, 64, 1280, 656).encloses(sell), "sell button rect %s" % sell)
+	ok(not hud.unit_info_panel.get_global_rect().intersects(hud.synergy_bg.get_global_rect()), "info panel overlaps synergy panel")
+	ok(not sell.intersects(hud.unit_stats_label.get_global_rect()), "stats text overlaps sell button")
+
+
+# ── Placement ────────────────────────────────────────────────────────────────
+
+func test_bought_unit_appears_on_the_map() -> void:
+	var u := await buy_first_slot()
+	ok(absf(u.global_position.x) <= 9.5 and absf(u.global_position.z) <= 9.5, "held unit at %s" % u.global_position)
+	ok(_path_distance(Vector3(u.global_position.x, 0, u.global_position.z)) >= 1.19, "held unit on path")
+
+
+func test_cancel_button_refunds_purchase() -> void:
+	var u := await buy_first_slot()
+	ok(u != null and node("ShopManager").current_gold < 100, "setup: purchase should cost gold")
+	await click(node("HUD").cancel_placement_btn.get_global_rect().get_center())
+	eq(node("ShopManager").current_gold, 100, "gold after cancel")
+	eq(units().size(), 0, "units after cancel")
+	ok(not node("PlacementManager").is_placing, "still placing")
+	ok(not node("ShopManager").shop_slots[0].is_sold, "slot stays sold out")
+
+
+func test_cancel_button_stays_when_buying_again_right_after_cancel() -> void:
+	var btn: Button = node("HUD").cancel_placement_btn
+	await buy_first_slot()
+	node("PlacementManager").cancel_placement()
+	await frames(3) # the button is still fading out
+	await buy_first_slot()
+	await frames(30)
+	ok(node("PlacementManager").is_placing, "not placing")
+	ok(btn.visible, "cancel button was hidden by the previous fade-out")
+
+
+func test_buying_while_holding_a_unit_loses_nothing() -> void:
+	var shop := node("ShopManager")
+	var first: Unit = await buy_first_slot()
+	shop.buy_unit_from_slot(1)
+	await frames(5)
+	var held := 0
+	for u in get_tree().get_nodes_in_group("Unit"):
+		if u.is_dragging:
+			held += 1
+	eq(held, 1, "units stuck in the held state")
+	ok(is_instance_valid(first), "first unit vanished")
+
+
+func test_cancel_moving_returns_unit_to_its_place() -> void:
+	var pm := node("PlacementManager")
+	var u := spawn_unit(UNIT.VINE_GOLEM, 1, Vector3(3, 0, 3))
+	pm.start_placement(u)
+	u.global_position = Vector3(-4, 0.8, 4)
+	pm.cancel_placement()
+	eq(u.global_position, Vector3(3, 0, 3), "position after cancelled move")
+	eq(units().size(), 1, "units")
+
+
+func test_click_on_map_places_held_unit() -> void:
+	var u := await buy_first_slot()
+	var target := Vector3(4, 0, 4)
+	await click(node("Camera3D").unproject_position(target))
+	ok(not node("PlacementManager").is_placing, "still placing")
+	ok(u.global_position.distance_to(target) < 0.3, "placed at %s" % u.global_position)
+
+
+func test_click_on_shop_does_not_place_unit_under_it() -> void:
+	node("Camera3D").global_position.x -= 5.0 # put ground underneath the shop panel
+	var u := await buy_first_slot()
+	var before := u.global_position
+	await click(node("HUD").reroll_button.get_global_rect().get_center())
+	ok(node("PlacementManager").is_placing, "clicking the shop dropped the held unit")
+	eq(u.global_position, before, "held unit position")
+
+
+func test_units_leave_the_new_path_on_stage_change() -> void:
+	var on_new_path: Array = [Vector3(4, 0, 0), Vector3(-4, 0, 0), Vector3(-4, 0, 1.4)]
+	for p in on_new_path:
+		spawn_unit(UNIT.VINE_GOLEM, 1, p)
+	node("MapManager")._apply_stage_immediate(3)
+	await frames(2)
+	for u: Unit in units():
+		ok(_path_distance(u.global_position) >= 1.19, "unit still on path at %s" % u.global_position)
+		for other: Unit in units():
+			ok(u == other or u.global_position.distance_to(other.global_position) > 1.0, "units stacked at %s" % u.global_position)

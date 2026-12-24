@@ -45,7 +45,7 @@ func _on_game_over() -> void:
 	GameEvents.run_ended.emit(current_wave, enemies_killed, essence)
 
 func _on_wave_finished_skill(_wave: int) -> void:
-	if SkillTree.is_unlocked("global_cabin_regen"):
+	if SkillTree.is_unlocked("cabin_regen"):
 		GameEvents.base_healed.emit(1)
 
 func start_game():
@@ -190,7 +190,7 @@ func spawn_enemy():
 	_apply_variant(new_enemy, v)
 
 	# SkillTree: 황금 숲
-	if SkillTree.is_unlocked("global_golden_forest"):
+	if SkillTree.is_unlocked("extra_gold"):
 		new_enemy.gold_reward += 1
 
 	enemies_alive += 1

@@ -14,11 +14,14 @@ var is_dragging: bool = false         # CameraController 호환용 (레거시, �
 
 # 탭 감지 (TAP_MAX_DIST 이하로 움직이면 탭으로 인식)
 const TAP_MAX_DIST: float = 20.0
+const PATH_CLEARANCE: float = 1.2     # 경로 중심에서 유닛까지 최소 거리
+const CABIN_CLEARANCE: float = 2.2    # 맵 중앙 오두막에서 유닛까지 최소 거리
 var _touch_start: Dictionary = {}     # touch index → 시작 Vector2
 
 # 드래그 배치 전용 (기존 유닛 이동)
 var _drag_touch_index: int = -1       # 드래그 추적 중인 손가락 인덱스 (-1=없음)
 var _drag_candidate: Unit = null      # press 직후 감지된 유닛 (드래그 시작 후보)
+var _origin_pos: Vector3 = Vector3.ZERO  # 이동 취소 시 되돌아갈 위치
 var _shop_mode: bool = false          # true=상점 구매(탭 배치), false=기존 유닛(드래그)
 
 @onready var hud = get_tree().root.find_child("HUD", true, false)
@@ -38,7 +41,8 @@ func _process(_delta: float) -> void:
 			hud.hide_unit_info()
 
 # ── Input ──────────────────────────────────────────────────────────────────────
-func _input(event: InputEvent) -> void:
+# _unhandled_input: UI 버튼이 먼저 입력을 받으므로, 버튼 클릭이 그 아래 땅을 누르지 않는다.
+func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_on_screen_touch(event)
 	elif event is InputEventScreenDrag:
@@ -59,9 +63,10 @@ func _on_screen_touch(event: InputEventScreenTouch) -> void:
 				_drag_candidate = unit
 				_drag_touch_index = event.index
 	else:
-		var start := _touch_start.get(event.index, event.position) as Vector2
+		# 시작점이 없으면 UI 위에서 누른 터치 → 탭이 아님
+		var start := _touch_start.get(event.index, Vector2.INF) as Vector2
 		_touch_start.erase(event.index)
-		var is_tap := event.position.distance_to(start) <= TAP_MAX_DIST
+		var is_tap := start.is_finite() and event.position.distance_to(start) <= TAP_MAX_DIST
 
 		if event.index == _drag_touch_index:
 			_drag_touch_index = -1
@@ -138,7 +143,7 @@ func _handle_tap(screen_pos: Vector2) -> void:
 	if unit:
 		if is_placing and selected_unit != null:
 			if unit == selected_unit:
-				# 자기 자신 탭 → 취소 (현재 위치에 고정)
+				# 자기 자신 탭 → 이동 취소
 				cancel_placement()
 				return
 			# 다른 유닛 탭 → 현재 유닛 현재 위치에 두고 종료
@@ -164,6 +169,7 @@ func start_placement(unit: Unit) -> void:
 		selected_unit_locked.set_selected(false)
 	selected_unit = unit
 	selected_unit_locked = unit
+	_origin_pos = unit.global_position
 	unit.is_dragging = true
 	unit.global_position.y = 0.8     # 들어올려 배치 중임을 시각적으로 표시
 	is_placing = true
@@ -177,45 +183,51 @@ func start_placement(unit: Unit) -> void:
 func _finish_placement_at_current_pos() -> void:
 	if not selected_unit:
 		return
-	var pos := selected_unit.global_position
-	pos.y = 0.0
-	selected_unit.global_position = pos
-	selected_unit.is_dragging = false
 	var placed := selected_unit
-	selected_unit = null
-	is_placing = false
-	is_dragging = false
-	_shop_mode = false
-	_drag_touch_index = -1
-	GameEvents.placement_mode_changed.emit(false)
+	placed.global_position.y = 0.0
+	end_placement()
 	UnitManager.check_combination(placed)
 
 ## 지정 위치에 배치 확정 (상점 모드 탭 배치)
 func _finish_placement(world_pos: Vector3) -> void:
 	if not selected_unit:
 		return
-	selected_unit.global_position = _get_valid_pos(world_pos)
-	selected_unit.global_position.y = 0.0
-	selected_unit.is_dragging = false
 	var placed := selected_unit
+	placed.global_position = _get_valid_pos(world_pos)
+	placed.global_position.y = 0.0
+	end_placement()
+	UnitManager.check_combination(placed)
+
+## 배치 모드 상태 초기화 (유닛 위치는 건드리지 않음)
+func end_placement() -> void:
+	if is_instance_valid(selected_unit):
+		selected_unit.is_dragging = false
 	selected_unit = null
 	is_placing = false
 	is_dragging = false
 	_shop_mode = false
 	_drag_touch_index = -1
 	GameEvents.placement_mode_changed.emit(false)
-	UnitManager.check_combination(placed)
 
-## 배치 취소 — 현재 위치에 고정 후 선택 해제
+## 배치 취소 — 구매한 유닛은 환불, 이동 중이던 유닛은 원래 자리로
 func cancel_placement() -> void:
-	_finish_placement_at_current_pos()
+	if not is_placing or not is_instance_valid(selected_unit):
+		return
+	var unit := selected_unit
+	var was_purchase := _shop_mode
+	end_placement()
 	deselect_unit()
+	if was_purchase:
+		get_tree().root.find_child("ShopManager", true, false).cancel_purchase(unit)
+	else:
+		unit.global_position = _origin_pos
+		UnitManager.update_synergies()
 
 ## ShopManager에서 구매 직후 호출 — 탭 배치 모드로 진입
 func begin_placement_from_shop(unit: Unit) -> void:
 	if is_placing and selected_unit != null:
 		_finish_placement_at_current_pos()
-	unit.global_position = _find_safe_position()
+	unit.global_position = find_safe_position(Vector3.ZERO, unit)
 	_shop_mode = true
 	start_placement(unit)
 	# 상점 모드에서는 카메라 패닝 허용 (is_dragging = false)
@@ -271,34 +283,40 @@ func _get_valid_pos(pos: Vector3) -> Vector3:
 	var curve := enemy_path.curve
 	var closest_off := curve.get_closest_offset(enemy_path.to_local(pos))
 	var path_pt := enemy_path.to_global(curve.sample_baked(closest_off))
-	if pos.distance_to(path_pt) < 1.2:
+	if pos.distance_to(path_pt) < PATH_CLEARANCE:
 		var push := (pos - path_pt).normalized()
 		if push.length() < 0.1:
 			push = Vector3(1, 0, 0)
-		pos = path_pt + push * 1.2
+		pos = path_pt + push * PATH_CLEARANCE
 		pos.y = 0.0
 	return pos
 
-## 경로·기존 유닛과 겹치지 않는 빈 자리 탐색
-func _find_safe_position() -> Vector3:
-	var units := get_tree().get_nodes_in_group("Unit")
-	var curve := enemy_path.curve if enemy_path else null
-	for z in range(-5, 6):
-		for x in range(-7, 8):
+## near에서 가장 가까운 빈 자리 탐색 — 경로·오두막·다른 유닛과 겹치지 않는 맵 안쪽 위치
+func find_safe_position(near: Vector3, ignore: Unit = null) -> Vector3:
+	var best := Vector3.INF
+	for z in range(-6, 7):
+		for x in range(-6, 7):
 			var candidate := Vector3(x * 1.5, 0.0, z * 1.5)
-			if curve:
-				var closest := enemy_path.to_global(
-					curve.sample_baked(curve.get_closest_offset(enemy_path.to_local(candidate)))
-				)
-				if candidate.distance_to(closest) < 1.3:
-					continue
-			var occupied := false
-			for u in units:
-				if u == selected_unit:
-					continue
-				if u.global_position.distance_to(candidate) < 1.5:
-					occupied = true
-					break
-			if not occupied:
-				return candidate
-	return Vector3(7.0, 0.0, 0.0)
+			if candidate.distance_to(near) < best.distance_to(near) and _is_free_spot(candidate, ignore):
+				best = candidate
+	return best if best.is_finite() else near
+
+func _is_free_spot(pos: Vector3, ignore: Unit) -> bool:
+	if pos.length() < CABIN_CLEARANCE or _is_on_path(pos):
+		return false
+	for u in get_tree().get_nodes_in_group("Unit"):
+		if u != ignore and not u.is_queued_for_deletion() and u.global_position.distance_to(pos) < 1.4:
+			return false
+	return true
+
+func _is_on_path(pos: Vector3) -> bool:
+	pos.y = 0.0
+	return pos.distance_to(enemy_path.to_global(enemy_path.curve.get_closest_point(enemy_path.to_local(pos)))) < PATH_CLEARANCE
+
+## 스테이지 전환으로 새 경로 위에 놓이게 된 유닛을 가까운 빈 자리로 옮긴다.
+func move_units_off_path() -> void:
+	for u in get_tree().get_nodes_in_group("Unit"):
+		if not u.is_queued_for_deletion() and _is_on_path(u.global_position):
+			var height: float = u.global_position.y
+			u.global_position = find_safe_position(u.global_position, u)
+			u.global_position.y = height

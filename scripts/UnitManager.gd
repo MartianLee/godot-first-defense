@@ -4,10 +4,19 @@ extends Node
 var active_synergies: Dictionary = {}
 
 
+## Units that occupy a slot: placed or held, but not temporary mirror clones.
+func count_units() -> int:
+	var count := 0
+	for u in get_tree().get_nodes_in_group("Unit"):
+		if not u.is_queued_for_deletion() and not u.is_mirror_clone:
+			count += 1
+	return count
+
+
 func check_combination(new_unit: Unit) -> void:
 	if not is_instance_valid(new_unit):
 		return
-	if new_unit.stars >= 3:
+	if new_unit.stars >= 3 or new_unit.is_mirror_clone:
 		update_synergies()
 		return
 
@@ -16,7 +25,7 @@ func check_combination(new_unit: Unit) -> void:
 	for unit in all_units:
 		if not is_instance_valid(unit) or unit.is_queued_for_deletion():
 			continue
-		if unit.is_dragging:
+		if unit.is_dragging or unit.is_mirror_clone:
 			continue
 		if unit.unit_type == new_unit.unit_type and unit.stars == new_unit.stars:
 			same_units.append(unit)
@@ -34,11 +43,13 @@ func check_combination(new_unit: Unit) -> void:
 func perform_combination(units: Array) -> void:
 	var main_unit = units[0]
 	for other in units.slice(1):
+		main_unit.invested_gold += other.invested_gold
 		other.queue_free()
 	main_unit.upgrade_star()
 	GameEvents.unit_combined.emit()
 	await get_tree().create_timer(0.1).timeout
-	check_combination(main_unit)
+	if is_instance_valid(main_unit): # the run may have ended meanwhile
+		check_combination(main_unit)
 
 
 func update_synergies() -> void:

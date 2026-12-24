@@ -118,6 +118,7 @@ func _apply_stage_immediate(stage_idx: int) -> void:
 	_update_sky(data["sky_top"], data["sky_horizon"])
 	_update_light(data["light_color"], data["light_energy"])
 	_rebuild_decorations(data["tree_count"], data["rock_count"], data["path_points"])
+	_move_units_off_path()
 
 # ── Scene updaters ────────────────────────────────────────────────────────────
 
@@ -129,6 +130,12 @@ func _update_path(points: Array) -> void:
 	for p: Vector3 in points:
 		curve.add_point(p)
 	path_node.curve = curve
+
+## Units keep their spot between stages, so some may end up on the new path.
+func _move_units_off_path() -> void:
+	var placement_manager = get_tree().root.find_child("PlacementManager", true, false)
+	if placement_manager:
+		placement_manager.move_units_off_path()
 
 func _update_ground_color(color: Color) -> void:
 	var ground: CSGBox3D = get_tree().root.find_child("Ground", true, false) as CSGBox3D

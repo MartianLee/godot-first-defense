@@ -6,7 +6,7 @@ extends Node
 # Infinite-growth skills use "infinite: true" with exponential cost scaling.
 # ─────────────────────────────────────────────────────────────────────────────
 
-const SAVE_PATH := "user://meta_progress.cfg"
+var save_path: String = "user://meta_progress.cfg"  # overridden by tests
 
 # ─── Persistent State ─────────────────────────────────────────────────────────
 var essence: int = 0
@@ -339,13 +339,13 @@ func save() -> void:
 	for node_id in node_levels:
 		if node_levels[node_id] > 0:
 			cfg.set_value("skill_nodes", node_id, node_levels[node_id])
-	cfg.save(SAVE_PATH)
+	cfg.save(save_path)
 
 func load_data() -> void:
 	for node_id in SKILL_NODES:
 		node_levels[node_id] = 0
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) != OK:
+	if cfg.load(save_path) != OK:
 		return
 	essence     = cfg.get_value("meta", "essence",     0)
 	total_spent = cfg.get_value("meta", "total_spent", 0)

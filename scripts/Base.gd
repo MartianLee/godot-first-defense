@@ -2,6 +2,7 @@ extends Node3D
 
 @export var max_health: float = 20.0
 var current_health: float
+var is_destroyed: bool = false
 
 func _ready():
 	max_health += SkillTree.get_base_hp_bonus()
@@ -21,4 +22,7 @@ func _on_base_healed(amount: int):
 	GameEvents.base_health_changed.emit(current_health, max_health)
 
 func die():
+	if is_destroyed:
+		return
+	is_destroyed = true
 	GameEvents.game_over.emit()

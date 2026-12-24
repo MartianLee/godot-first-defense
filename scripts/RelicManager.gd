@@ -99,7 +99,7 @@ func _process(delta: float) -> void:
 		if _oath_steel_timer <= 0:
 			for u in _oath_steel_units:
 				if is_instance_valid(u):
-					u.attack_damage /= 1.25
+					u.clear_damage_buff("oath_steel")
 			_oath_steel_units.clear()
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -183,13 +183,13 @@ func _on_wave_started(wave: int) -> void:
 	# sword_moonlight: random unit gets +50% damage for this wave
 	if has("sword_moonlight"):
 		if is_instance_valid(_moonlight_unit):
-			_moonlight_unit.attack_damage /= 1.5
+			_moonlight_unit.clear_damage_buff("moonlight")
 			_moonlight_unit = null
 		var units := get_tree().get_nodes_in_group("Unit")
 		if not units.is_empty():
 			_moonlight_unit = units[randi() % units.size()] as Unit
 			if is_instance_valid(_moonlight_unit):
-				_moonlight_unit.attack_damage *= 1.5
+				_moonlight_unit.set_damage_buff("moonlight", 1.5)
 
 	# mirror_clone: clean up previous clones on new wave start (already done by wave end)
 	# book_nature: enemy_defeated handles per-kill gold, nothing to do here
@@ -198,7 +198,7 @@ func _on_wave_started(wave: int) -> void:
 func _on_wave_finished(wave: int) -> void:
 	# sword_moonlight: remove buff at wave end
 	if is_instance_valid(_moonlight_unit):
-		_moonlight_unit.attack_damage /= 1.5
+		_moonlight_unit.clear_damage_buff("moonlight")
 		_moonlight_unit = null
 
 	# heart_regen: +2 HP on wave clear
@@ -257,15 +257,13 @@ func _on_unit_combined() -> void:
 # ── Triggered Effects (called by Unit.gd) ────────────────────────────────────
 func trigger_oath_steel(origin_pos: Vector3) -> void:
 	var all_units := get_tree().get_nodes_in_group("Unit")
-	var buffed: Array = []
 	for u in all_units:
 		if is_instance_valid(u) and not u.is_dragging:
 			if origin_pos.distance_to(u.global_position) <= 5.0:
-				u.attack_damage *= 1.25
-				buffed.append(u)
-	if not buffed.is_empty():
-		_oath_steel_units = buffed
-		_oath_steel_timer = 5.0
+				u.set_damage_buff("oath_steel", 1.25)
+				if u not in _oath_steel_units:
+					_oath_steel_units.append(u)
+				_oath_steel_timer = 5.0
 
 # ── Offer Generation ─────────────────────────────────────────────────────────
 func generate_offer(count: int = 3) -> void:
@@ -309,13 +307,8 @@ func _spawn_free_unit() -> void:
 	if not unit_scene:
 		return
 	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
-	if shop_manager:
-		var active_count := 0
-		for u in get_tree().get_nodes_in_group("Unit"):
-			if is_instance_valid(u) and not u.is_dragging:
-				active_count += 1
-		if active_count >= shop_manager.get_max_units():
-			return
+	if shop_manager and UnitManager.count_units() >= shop_manager.get_max_units():
+		return
 	var new_unit: Unit = unit_scene.instantiate() as Unit
 	var t1_pool := [
 		Unit.UnitType.VINE_GOLEM, Unit.UnitType.MOLE_SOLDIER,
@@ -323,8 +316,11 @@ func _spawn_free_unit() -> void:
 		Unit.UnitType.LIGHTNING_SQUIRREL, Unit.UnitType.THORN_HEDGEHOG,
 	]
 	new_unit.unit_type = t1_pool[randi() % t1_pool.size()]
-	get_tree().root.add_child(new_unit)
-	new_unit.global_position = Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
+	get_tree().current_scene.add_child(new_unit)
+	var placement_manager = get_tree().root.find_child("PlacementManager", true, false)
+	if placement_manager:
+		new_unit.global_position = placement_manager.find_safe_position(Vector3.ZERO, new_unit)
+	UnitManager.check_combination(new_unit)
 
 
 func _spawn_mirror_clone() -> void:
@@ -338,7 +334,7 @@ func _spawn_mirror_clone() -> void:
 	var best: Unit = null
 	var best_dmg := -1.0
 	for u in all_units:
-		if is_instance_valid(u) and not u.is_dragging:
+		if is_instance_valid(u) and not u.is_dragging and not u.is_mirror_clone:
 			if u.attack_damage > best_dmg:
 				best_dmg = u.attack_damage
 				best = u
@@ -347,7 +343,8 @@ func _spawn_mirror_clone() -> void:
 	var clone: Unit = unit_scene.instantiate() as Unit
 	clone.unit_type = best.unit_type
 	clone.stars = best.stars
-	get_tree().root.add_child(clone)
+	clone.is_mirror_clone = true
+	get_tree().current_scene.add_child(clone)
 	clone.global_position = best.global_position + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
 	_mirror_units.append(clone)
 

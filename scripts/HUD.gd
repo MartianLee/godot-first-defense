@@ -56,6 +56,10 @@ var base_level_label: Label = null
 var level_up_btn: Button = null
 var unit_slot_label: Label = null
 
+# 상점 슬롯 버튼 (씬에 5개 + 기지 Lv4·5용 2개 추가 생성)
+const MAX_SHOP_SLOTS: int = 7
+var _slot_buttons: Array[Button] = []
+
 # 맵 이름 / 스테이지 전환
 var map_name_label: Label = null
 var stage_overlay: ColorRect = null
@@ -63,6 +67,7 @@ var stage_banner_label: Label = null
 
 # 유닛 배치 취소 버튼
 var cancel_placement_btn: Button = null
+var _cancel_btn_tween: Tween = null
 
 # 유물 선택 패널
 var relic_offer_panel: Panel = null
@@ -114,6 +119,7 @@ func _ready():
 	_build_intro_panel()
 	_build_wave_banner()
 	_build_no_gold_toast()
+	_build_shop_slots()
 	_build_base_level_ui()
 	_build_enemy_counter()
 	_build_bgm_players()
@@ -175,7 +181,7 @@ func _process(delta):
 func show_unit_info(unit: Unit, is_selected: bool = false):
 	current_info_unit = unit
 	unit_info_panel.show()
-	sell_button.visible = is_selected
+	sell_button.visible = is_selected and not unit.is_mirror_clone
 	_update_unit_info_display(unit)
 
 func hide_unit_info():
@@ -194,10 +200,7 @@ func _on_sell_button_pressed():
 	if pm:
 		# 상점 구매 직후 판매 시 배치 상태도 초기화
 		if pm.is_placing:
-			pm.selected_unit = null
-			pm.is_placing = false
-			pm.is_dragging = false
-			GameEvents.placement_mode_changed.emit(false)
+			pm.end_placement()
 		pm.deselect_unit()
 	else:
 		hide_unit_info()
@@ -222,6 +225,8 @@ func _update_unit_info_display(unit: Unit):
 	if unit.speed_multiplier > 1.0:
 		stats += " (+%d%%)" % [int((unit.speed_multiplier - 1.0) * 100)]
 	stats += "\n사거리: %.1f" % unit.attack_range
+	if unit.get_area_radius() > 0.0:
+		stats += "\n광역: %.1f" % unit.get_area_radius()
 
 	unit_stats_label.text = stats
 
@@ -238,11 +243,11 @@ func _on_shop_refreshed(slots: Array):
 		Unit.Tag.MUSIC:    Color(1.0,  0.78, 1.0),
 		Unit.Tag.BEAST:    Color(1.0,  0.85, 0.65),
 	}
-	var buttons = shop_slots_container.get_children()
-	for i in range(1, buttons.size()):
-		var slot_idx = i - 1
-		if slot_idx < slots.size():
-			var item = slots[slot_idx]
+	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
+	var buttons := _slot_buttons
+	for i in buttons.size():
+		if i < slots.size():
+			var item = slots[i]
 			if item.is_sold:
 				buttons[i].text = "매진"
 				buttons[i].disabled = true
@@ -251,7 +256,7 @@ func _on_shop_refreshed(slots: Array):
 				var tag_str := ""
 				for tag in item.tags:
 					tag_str += tag_icons.get(tag, "") + " "
-				buttons[i].text = "%s%s\n%d G" % [tag_str, item.name, item.cost]
+				buttons[i].text = "%s%s\n%d G" % [tag_str, item.name, shop_manager.get_unit_price(item)]
 				buttons[i].disabled = false
 				var primary_tag = item.tags[0] if not (item.tags as Array).is_empty() else Unit.Tag.BEAST
 				buttons[i].modulate = tag_colors.get(primary_tag, Color.WHITE)
@@ -263,7 +268,7 @@ func _on_synergy_updated(synergies: Dictionary):
 	# Tag order matches Unit.Tag enum: NATURE=0, GUARDIAN=1, POISON=2, CHAIN=3, MUSIC=4, BEAST=5
 	var icons   := ["🌿", "🛡", "☠", "⚡", "🎵", "🐾"]
 	var names   := ["자연", "수호", "독", "연쇄", "음악", "야수"]
-	var effects := ["+슬로우", "+HP", "+독뎀", "+연쇄", "+공속", "+공뎀"]
+	var effects := ["+슬로우", "+공격", "+독뎀", "+연쇄", "+공속", "+공뎀"]
 	var colors  := ["#88dd88", "#88aaff", "#aaee88", "#ffee55", "#ee88ff", "#ffaa55"]
 	var thresh  := SkillTree.get_synergy_threshold()
 
@@ -686,43 +691,55 @@ func _on_start_button_pressed():
 		wave_manager.start_game()
 
 # ── 기지 레벨 UI ──────────────────────────────────────────────────────────────
+func _build_shop_slots() -> void:
+	shop_slots_container.add_theme_constant_override("separation", 5)
+	reroll_button.custom_minimum_size.y = 44
+	for child in shop_slots_container.get_children():
+		if child.name.begins_with("Slot"):
+			_slot_buttons.append(child)
+	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
+	for i in range(_slot_buttons.size(), MAX_SHOP_SLOTS):
+		var btn := Button.new()
+		btn.name = "Slot%d" % (i + 1)
+		btn.add_theme_font_size_override("font_size", 15)
+		btn.pressed.connect(shop_manager.buy_unit_from_slot.bind(i))
+		btn.hide()
+		shop_slots_container.add_child(btn)
+		_slot_buttons.append(btn)
+	for btn in _slot_buttons:
+		btn.custom_minimum_size.y = 60 # 7칸이 모두 들어가는 높이
+
+
 func _build_base_level_ui() -> void:
-	# 상점 UI 영역 위, 오른쪽 하단에 배치
-	var container := VBoxContainer.new()
-	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	container.anchor_left   = 1.0
-	container.anchor_right  = 1.0
-	container.anchor_top    = 1.0
-	container.anchor_bottom = 1.0
-	container.offset_left   = -155.0
-	container.offset_right  = -8.0
-	container.offset_top    = -180.0
-	container.offset_bottom = -160.0
-	container.add_theme_constant_override("separation", 4)
-	control.add_child(container)
+	# 상점 패널 맨 위: [기지 레벨 | 유닛 수] / [레벨업]
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	base_level_label = Label.new()
-	base_level_label.text = "🏰 기지  Lv.1"
-	base_level_label.add_theme_font_size_override("font_size", 17)
+	base_level_label.text = "🏰 Lv.1"
+	base_level_label.add_theme_font_size_override("font_size", 15)
 	base_level_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.5))
-	base_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	base_level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	base_level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	container.add_child(base_level_label)
+	row.add_child(base_level_label)
 
 	unit_slot_label = Label.new()
-	unit_slot_label.text = "유닛: 0/%d" % 8
+	unit_slot_label.text = "유닛: 0/8"
 	unit_slot_label.add_theme_font_size_override("font_size", 14)
 	unit_slot_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
-	unit_slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	unit_slot_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	container.add_child(unit_slot_label)
+	row.add_child(unit_slot_label)
 
 	level_up_btn = Button.new()
-	level_up_btn.text = "레벨업  [10G]"
+	level_up_btn.text = "레벨업"
 	level_up_btn.add_theme_font_size_override("font_size", 15)
-	level_up_btn.custom_minimum_size = Vector2(0, 46)
+	level_up_btn.custom_minimum_size = Vector2(0, 44)
 	level_up_btn.pressed.connect(_on_level_up_pressed)
-	container.add_child(level_up_btn)
+
+	shop_slots_container.add_child(row)
+	shop_slots_container.move_child(row, 0)
+	shop_slots_container.add_child(level_up_btn)
+	shop_slots_container.move_child(level_up_btn, 1)
 
 
 func _on_level_up_pressed() -> void:
@@ -733,7 +750,7 @@ func _on_level_up_pressed() -> void:
 
 func _on_base_level_changed(level: int) -> void:
 	if base_level_label:
-		base_level_label.text = "🏰 기지  Lv.%d" % level
+		base_level_label.text = "🏰 Lv.%d" % level
 	_refresh_level_up_btn_from_shop(level)
 	_refresh_unit_slot_label()
 
@@ -761,23 +778,20 @@ func _update_level_up_btn_state(level: int, gold: int) -> void:
 		level_up_btn.text = "최고 레벨"
 		level_up_btn.disabled = true
 		return
-	var costs: Array = [12, 20, 32, 50]
-	var cost: int = costs[level - 1]
+	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
+	var cost: int = shop_manager.LEVEL_UP_COSTS[level - 1]
 	level_up_btn.text = "레벨업  [%dG]" % cost
 	level_up_btn.disabled = gold < cost
 
 
 func _refresh_unit_slot_label() -> void:
-	if not unit_slot_label:
+	if not unit_slot_label or not is_inside_tree(): # synergy updates can arrive during a scene change
 		return
 	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
 	if not shop_manager:
 		return
 	var max_u: int = shop_manager.get_max_units()
-	var cur_u := 0
-	for u in get_tree().get_nodes_in_group("Unit"):
-		if is_instance_valid(u) and not u.is_dragging:
-			cur_u += 1
+	var cur_u: int = UnitManager.count_units()
 	unit_slot_label.text = "유닛: %d/%d" % [cur_u, max_u]
 	if cur_u >= max_u:
 		unit_slot_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
@@ -913,7 +927,7 @@ func _layout_shop_panel() -> void:
 	shop_slots_container.anchor_bottom = 1.0
 	shop_slots_container.offset_left = -panel_width + 6.0
 	shop_slots_container.offset_right = -right_margin - 2.0
-	shop_slots_container.offset_top = panel_top + 20.0
+	shop_slots_container.offset_top = panel_top + 8.0
 	shop_slots_container.offset_bottom = -10.0
 	shop_slots_container.clip_contents = true
 
@@ -932,7 +946,7 @@ func _layout_left_panels() -> void:
 
 	# Keep the selected-unit panel always below the top bar.
 	var panel_top: float = top_bar_bottom + 84.0
-	var panel_height: float = clamp(vp.y * 0.30, 200.0, 260.0)
+	var panel_height: float = 300.0 # fits the longest stat text
 	unit_info_panel.offset_top = panel_top
 	unit_info_panel.offset_bottom = panel_top + panel_height
 
@@ -941,8 +955,9 @@ func _layout_left_panels() -> void:
 	synergy_bg.offset_top = -synergy_height - 12.0
 	synergy_bg.offset_bottom = -12.0
 
-	if unit_info_panel.offset_bottom > synergy_bg.offset_top - 10.0:
-		unit_info_panel.offset_bottom = synergy_bg.offset_top - 10.0
+	# synergy_bg is anchored to the bottom, so convert its offset to a top-based one.
+	var synergy_top: float = control.size.y + synergy_bg.offset_top
+	unit_info_panel.offset_bottom = minf(unit_info_panel.offset_bottom, synergy_top - 10.0)
 
 # ── 앱 수명주기 / 뒤로가기 ────────────────────────────────────────────────────
 func _notification(what: int) -> void:
@@ -1065,16 +1080,19 @@ func _build_cancel_placement_btn() -> void:
 	cancel_placement_btn.hide()
 
 func _on_placement_mode_changed(active: bool) -> void:
+	_refresh_unit_slot_label()
 	if cancel_placement_btn:
+		# 이전 페이드아웃이 새로 띄운 버튼을 숨기지 않도록 먼저 중단
+		if _cancel_btn_tween:
+			_cancel_btn_tween.kill()
+		_cancel_btn_tween = create_tween()
 		if active:
 			cancel_placement_btn.modulate.a = 0.0
 			cancel_placement_btn.show()
-			var t := create_tween()
-			t.tween_property(cancel_placement_btn, "modulate:a", 1.0, 0.18)
+			_cancel_btn_tween.tween_property(cancel_placement_btn, "modulate:a", 1.0, 0.18)
 		else:
-			var t := create_tween()
-			t.tween_property(cancel_placement_btn, "modulate:a", 0.0, 0.15)
-			t.tween_callback(cancel_placement_btn.hide)
+			_cancel_btn_tween.tween_property(cancel_placement_btn, "modulate:a", 0.0, 0.15)
+			_cancel_btn_tween.tween_callback(cancel_placement_btn.hide)
 
 func _on_cancel_placement_pressed() -> void:
 	var pm = get_tree().root.find_child("PlacementManager", true, false)
@@ -1103,6 +1121,7 @@ func _build_relic_bar() -> void:
 	style.set_corner_radius_all(12)
 	container.add_theme_stylebox_override("panel", style)
 	container.modulate.a = 0.0  # 유물 없으면 숨김
+	container.hide()            # 투명해도 클릭을 막으므로 함께 숨김
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left",   8)
@@ -1130,12 +1149,14 @@ func _refresh_reroll_btn() -> void:
 	var shop = get_tree().root.find_child("ShopManager", true, false)
 	if not shop:
 		return
-	var cost: int = max(1, shop.reroll_cost - RelicManager.get_reroll_discount())
-	reroll_button.text = "리롤  [%dG]" % cost
+	reroll_button.text = "리롤  [%dG]" % shop.get_reroll_price()
 
 
 func _on_relic_obtained(relic_id: String) -> void:
 	_refresh_reroll_btn()
+	var shop_manager = get_tree().root.find_child("ShopManager", true, false)
+	if shop_manager:
+		_on_shop_refreshed(shop_manager.shop_slots) # 할인 유물 반영
 	if not relic_bar:
 		return
 	var def: Dictionary = RelicManager.RELIC_DATA.get(relic_id, {})
@@ -1185,6 +1206,7 @@ func _on_relic_obtained(relic_id: String) -> void:
 	# 컨테이너 페이드인 (처음 유물 획득 시)
 	var container: Node = relic_bar.get_meta("container")
 	if container and container.modulate.a < 1.0:
+		container.show()
 		var t := create_tween()
 		t.tween_property(container, "modulate:a", 1.0, 0.3)
 

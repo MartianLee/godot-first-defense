@@ -48,7 +48,8 @@ var is_dead: bool = false
 func _ready():
 	current_health = max_health
 	base_speed = speed
-	add_to_group("Enemy")
+	# Only the CharacterBody3D child is in the "Enemy" group (set in Enemy.tscn).
+	# Adding this root as well made every area attack hit twice.
 	health_bar_sprite.hide()
 	# Hide the GLB placeholder until the procedural mesh is built next frame
 	if is_instance_valid(model):
@@ -95,9 +96,10 @@ func apply_slow(factor: float, duration: float):
 	_set_model_tint(Color(0.5, 0.7, 1.0)) # Ice blue
 
 func apply_poison(dps: float, duration: float):
-	poison_timer = duration
-	poison_dps = dps
-	poison_tick_acc = 0.0
+	# Refreshing must not reset the tick accumulator, or fast attackers would
+	# keep postponing the next tick forever.
+	poison_dps = maxf(poison_dps, dps)
+	poison_timer = maxf(poison_timer, duration)
 
 func _set_model_tint(color: Color):
 	for mesh in meshes:
@@ -130,8 +132,11 @@ func _process(delta):
 		if poison_tick_acc >= 1.0:
 			poison_tick_acc -= 1.0
 			take_damage(poison_dps)
+			if is_dead:
+				return
 		if poison_timer <= 0:
 			poison_dps = 0.0
+			poison_tick_acc = 0.0
 
 	# Healer: periodically heal nearby enemies
 	if variant == EnemyVariant.HEALER and not is_dead:
@@ -173,8 +178,9 @@ func take_damage(amount: float):
 	
 	if hit_effect_scene:
 		var effect = hit_effect_scene.instantiate()
+		# Position first: the particles start emitting as soon as they enter the tree.
+		effect.position = global_position + Vector3(0, 0.5, 0)
 		get_tree().root.add_child(effect)
-		effect.global_position = global_position + Vector3(0, 0.5, 0)
 	
 	if current_health <= 0:
 		die()
@@ -207,10 +213,8 @@ func die():
 
 func _heal_nearby_enemies() -> void:
 	for e: Node in get_tree().get_nodes_in_group("Enemy"):
-		if e == self or not is_instance_valid(e):
-			continue
-		var enemy: Enemy = e as Enemy
-		if enemy == null or enemy.is_dead:
+		var enemy := e.get_parent() as Enemy
+		if enemy == null or enemy == self or enemy.is_dead:
 			continue
 		if global_position.distance_to(enemy.global_position) <= HEAL_RADIUS:
 			var heal_amount: float = enemy.max_health * HEAL_PCT_PER_SEC

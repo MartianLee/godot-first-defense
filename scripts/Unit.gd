@@ -71,6 +71,13 @@ var attack_count: int = 0
 var _special_timer: float = 0.0
 var _gold_timer: float = 0.0
 
+# --- Economy ---
+var invested_gold: int = -1          # gold paid for this unit incl. merged copies (-1 = list price)
+var is_mirror_clone: bool = false    # temporary relic clone: no selling, merging or slot use
+
+# --- Timed damage buffs: buff id -> multiplier ---
+var _damage_buffs: Dictionary = {}
+
 # --- Synergy buffs ---
 var damage_multiplier: float = 1.0
 var speed_multiplier: float = 1.0
@@ -90,48 +97,75 @@ var _outline_nodes: Array[MeshInstance3D] = []
 
 func _ready() -> void:
 	setup_unit()
-	apply_skill_tree_buffs()
-	apply_relic_buffs()
+	if invested_gold < 0:
+		invested_gold = int(UNIT_DATA[unit_type]["cost"] * pow(3, stars - 1))
 	add_to_group("Unit")
 	_load_model()
-	_update_detection_radius()
 	GameEvents.synergy_updated.connect(_on_synergy_updated)
+	GameEvents.relic_obtained.connect(func(_id: String): recalculate_stats())
 
 
 func setup_unit() -> void:
 	var data: Dictionary = UNIT_DATA[unit_type]
 	unit_name = data["name"]
 	tags = (data["tags"] as Array).duplicate()
-	var star_mult := 1.0 + (stars - 1) * 0.5
+	var star_mult := _star_multiplier()
 	max_health = data["hp"] * star_mult
 	base_max_health = max_health
 	current_health = max_health
-	attack_damage = data["damage"] * star_mult
-	attack_range = data["range"]
-	attack_speed = data["speed"]
-	var s := star_mult * BASE_SCALE
-	scale = Vector3(s, s, s)
+	scale = Vector3.ONE * star_mult * BASE_SCALE
+	recalculate_stats()
 
 
-func apply_skill_tree_buffs() -> void:
-	attack_damage *= SkillTree.get_damage_multiplier(tags)
-	attack_speed *= SkillTree.get_attack_speed_multiplier(tags)
-	attack_range *= SkillTree.get_range_multiplier(tags)
+func _star_multiplier() -> float:
+	return 1.0 + (stars - 1) * 0.5
 
 
-func apply_relic_buffs() -> void:
-	attack_damage *= RelicManager.get_attack_damage_mult()
-	attack_speed *= RelicManager.get_speed_mult()
-	attack_range += RelicManager.get_range_bonus()
+## Rebuild attack stats from base data and every active modifier.
+## Call whenever a relic, synergy, star level or timed buff changes.
+func recalculate_stats() -> void:
+	var data: Dictionary = UNIT_DATA[unit_type]
+	attack_damage = data["damage"] * _star_multiplier() \
+		* SkillTree.get_damage_multiplier(tags) * RelicManager.get_attack_damage_mult()
+	for id in _damage_buffs:
+		attack_damage *= _damage_buffs[id]
+	attack_speed = data["speed"] * SkillTree.get_attack_speed_multiplier(tags) * RelicManager.get_speed_mult()
+	attack_range = data["range"] * SkillTree.get_range_multiplier(tags) + RelicManager.get_range_bonus()
+	_update_detection_radius()
 
 
+## Reach of self-centred area attacks in world units (0 = unit has none).
+## Independent of the visual scale, so it does not grow with the star level.
+func get_area_radius() -> float:
+	if unit_type in [UnitType.MOLE_SOLDIER, UnitType.BOMB_TOAD, UnitType.SPORE_MOSS, UnitType.DRUM_BEAVER]:
+		return maxf(attack_range + 2.0, 5.0)
+	return 0.0
+
+
+func set_damage_buff(id: String, multiplier: float) -> void:
+	_damage_buffs[id] = multiplier
+	recalculate_stats()
+
+
+func clear_damage_buff(id: String) -> void:
+	if _damage_buffs.erase(id):
+		recalculate_stats()
+
+
+## Speed multiplier applied by NATURE slows (0.3 = 70% slower).
+func _nature_slow_factor() -> float:
+	return 0.3 if SkillTree.is_unlocked("nature_slow") else 0.5
+
+
+## The detection area only has to cover attack_range. The unit is scaled up with
+## its star level, so divide that out to keep the radius in world units.
 func _update_detection_radius() -> void:
 	if not detection_area:
 		return
 	var shape_node := detection_area.get_child(0) as CollisionShape3D
 	if shape_node:
 		var sphere := SphereShape3D.new()
-		sphere.radius = max(attack_range + 2.0, 5.0)
+		sphere.radius = (attack_range + 1.0) / (_star_multiplier() * BASE_SCALE)
 		shape_node.shape = sphere
 
 
@@ -218,9 +252,9 @@ func _set_outline(show: bool) -> void:
 # ── Economy ───────────────────────────────────────────────────────────────────
 
 func sell() -> void:
-	var cost: int = UNIT_DATA[unit_type]["cost"]
-	var total := cost * pow(3, stars - 1)
-	GameEvents.gold_earned.emit(int(total * RelicManager.get_sell_refund_rate()))
+	if is_mirror_clone:
+		return
+	GameEvents.gold_earned.emit(int(invested_gold * RelicManager.get_sell_refund_rate()))
 	die()
 
 
@@ -230,8 +264,6 @@ func upgrade_star() -> void:
 	if stars < 3:
 		stars += 1
 		setup_unit()
-		apply_skill_tree_buffs()
-		apply_relic_buffs()
 		var tween := create_tween()
 		tween.tween_property(self, "scale", scale * 1.5, 0.1)
 		tween.tween_property(self, "scale", scale, 0.1)
@@ -268,6 +300,9 @@ func _on_synergy_updated(synergies: Dictionary) -> void:
 	# GUARDIAN (2+): +30% 공격력 (수호 태그 유닛만)
 	var guardian_active: bool = guardian_count >= thresh
 	had_guardian_synergy = guardian_active
+
+	# Some relics depend on active synergies (chord_sky)
+	recalculate_stats()
 
 
 # ── Physics / AI Loop ─────────────────────────────────────────────────────────
@@ -321,36 +356,19 @@ func _physics_process(delta: float) -> void:
 
 
 func _spore_attack() -> void:
-	var bodies := detection_area.get_overlapping_bodies()
-	var pdmg := attack_damage * damage_multiplier * poison_damage_mult
-	for body in bodies:
-		if not body.is_in_group("Enemy"):
-			continue
-		var e: Node = body if body.has_method("apply_poison") else body.get_parent()
-		if e.has_method("apply_poison"):
-			e.apply_poison(pdmg, 2.0)
+	for e in _enemies_near(global_position, get_area_radius()):
+		e.apply_poison(attack_damage * damage_multiplier * poison_damage_mult, 2.0)
 
 
 func _drum_beat_slow() -> void:
-	# 드럼 비버: 6초마다 주변 범위 내 모든 적에게 AoE slow
-	var bodies := detection_area.get_overlapping_bodies()
-	for body in bodies:
-		if not body.is_in_group("Enemy"):
-			continue
-		var e: Node = body if body.has_method("apply_slow") else body.get_parent()
-		if e.has_method("apply_slow"):
-			e.apply_slow(0.45, 2.5)
+	# 드럼 비버: 6초마다 광역 반경 내 모든 적에게 AoE slow
+	for e in _enemies_near(global_position, get_area_radius()):
+		e.apply_slow(0.45, 2.5)
 
 
 func _bomb_mega_blast() -> void:
-	var bodies := detection_area.get_overlapping_bodies()
-	var mega := attack_damage * damage_multiplier * 3.0
-	for body in bodies:
-		if not body.is_in_group("Enemy"):
-			continue
-		var e: Node = body if body.has_method("take_damage") else body.get_parent()
-		if e.has_method("take_damage"):
-			e.take_damage(mega)
+	for e in _enemies_near(global_position, get_area_radius()):
+		e.take_damage(attack_damage * damage_multiplier * 3.0)
 
 
 func _face_target(delta: float) -> void:
@@ -415,27 +433,22 @@ func perform_attack() -> void:
 			_melee_hit(enemy_node, final_damage)
 			_spawn_melee_impact(enemy_node.global_position, Color(0.18, 0.92, 0.28), 0.52)
 			if enemy_node.has_method("apply_slow"):
-				enemy_node.apply_slow(0.5 if not SkillTree.is_unlocked("nature_slow") else 0.7, 2.0)
+				enemy_node.apply_slow(_nature_slow_factor(), 2.0)
 
 		UnitType.TORTOISE_KNIGHT:
 			# Melee — no special, but very high HP
 			_melee_hit(enemy_node, final_damage)
 			_spawn_melee_impact(enemy_node.global_position, Color(0.28, 0.68, 0.22), 0.60)
 			if has_nature_slow and enemy_node.has_method("apply_slow"):
-				enemy_node.apply_slow(0.5 if not SkillTree.is_unlocked("nature_slow") else 0.7, 2.0)
+				enemy_node.apply_slow(_nature_slow_factor(), 2.0)
 
 		UnitType.MOLE_SOLDIER:
-			# Ground slam: hits all enemies inside detection area for 75%
+			# Ground slam: hits all enemies in the area radius for 75%
 			_spawn_melee_impact(global_position, Color(0.72, 0.50, 0.18), 0.92)  # 발밑 지진 이펙트
-			var bodies := detection_area.get_overlapping_bodies()
-			for body in bodies:
-				if not body.is_in_group("Enemy"):
-					continue
-				var e: Node = body if body.has_method("take_damage") else body.get_parent()
-				if e.has_method("take_damage"):
-					e.take_damage(final_damage * 0.75)
-					if has_nature_slow and e.has_method("apply_slow"):
-						e.apply_slow(0.5, 2.0)
+			for e in _enemies_near(global_position, get_area_radius()):
+				e.take_damage(final_damage * 0.75)
+				if has_nature_slow:
+					e.apply_slow(_nature_slow_factor(), 2.0)
 
 		UnitType.ROCK_MONKEY:
 			# Ranged throw + 60% AoE splash around target
@@ -456,7 +469,7 @@ func perform_attack() -> void:
 			var proj := _spawn_projectile(enemy_node, final_damage)
 			if proj:
 				proj.set_meta("apply_slow", true)
-				proj.set_meta("slow_factor", 0.35)
+				proj.set_meta("slow_factor", minf(0.35, _nature_slow_factor()))
 				proj.set_meta("slow_duration", 3.5)
 				if SkillTree.is_unlocked("poison_dot") and randf() < 0.20:
 					proj.set_meta("apply_poison", true)
@@ -513,6 +526,7 @@ func perform_attack() -> void:
 				proj.pierce_count = max(proj.pierce_count, chain)
 				if has_nature_slow:
 					proj.set_meta("apply_slow", true)
+					proj.set_meta("slow_factor", _nature_slow_factor())
 
 	attack_timer = 1.0 / (attack_speed * speed_multiplier)
 
@@ -544,7 +558,7 @@ func _spawn_melee_impact(world_pos: Vector3, color: Color, size: float = 0.5) ->
 	mesh.surface_set_material(0, mat)
 	effect.mesh = mesh
 	effect.scale = Vector3(0.05, 0.05, 0.05)
-	effect.global_position = world_pos + Vector3(0, 0.5, 0)
+	effect.position = world_pos + Vector3(0, 0.5, 0)
 	get_tree().root.add_child(effect)
 	var tw := effect.create_tween()
 	tw.tween_property(effect, "scale", Vector3(size, size, size), 0.08)
@@ -630,16 +644,18 @@ func _configure_proj_visuals(proj: Node3D) -> void:
 
 
 func _aoe_around(center: Node3D, dmg: float, radius: float) -> void:
-	var all_enemies := get_tree().get_nodes_in_group("Enemy")
-	for e_body in all_enemies:
-		if not is_instance_valid(e_body):
-			continue
-		var e: Node = e_body if e_body.has_method("take_damage") else e_body.get_parent()
-		if e == center:
-			continue
-		if center.global_position.distance_to(e_body.global_position) <= radius:
-			if e.has_method("take_damage"):
-				e.take_damage(dmg)
+	for e in _enemies_near(center.global_position, radius):
+		if e != center:
+			e.take_damage(dmg)
+
+
+func _enemies_near(pos: Vector3, radius: float) -> Array[Enemy]:
+	var result: Array[Enemy] = []
+	for body in get_tree().get_nodes_in_group("Enemy"):
+		var enemy := body.get_parent() as Enemy
+		if enemy and not enemy.is_dead and pos.distance_to(enemy.global_position) <= radius:
+			result.append(enemy)
+	return result
 
 
 # ── Health / Death ────────────────────────────────────────────────────────────
@@ -662,12 +678,5 @@ func die() -> void:
 
 
 func _poison_aoe_on_death() -> void:
-	var all_enemies := get_tree().get_nodes_in_group("Enemy")
-	var pdmg := attack_damage * 4.0
-	for e_body in all_enemies:
-		if not is_instance_valid(e_body):
-			continue
-		if global_position.distance_to(e_body.global_position) <= 2.0:
-			var e: Node = e_body if e_body.has_method("apply_poison") else e_body.get_parent()
-			if e.has_method("apply_poison"):
-				e.apply_poison(pdmg, 3.0)
+	for e in _enemies_near(global_position, 2.0):
+		e.apply_poison(attack_damage * 4.0, 3.0)

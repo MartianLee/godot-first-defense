@@ -9,6 +9,11 @@ var current_gold: int = 25
 
 var shop_slots: Array = []
 
+# Last purchase, kept so it can be refunded while the unit is still being placed
+var _pending_unit: Unit = null
+var _pending_item: Dictionary = {}
+var _pending_cost: int = 0
+
 # ── 기지 레벨 시스템 ─────────────────────────────────────────────────────────────
 var base_level: int = 1
 
@@ -19,11 +24,7 @@ func get_max_units() -> int:
 	return BASE_UNIT_SLOTS + (base_level - 1) * 2  # 레벨업마다 +2
 
 func _count_active_units() -> int:
-	var count := 0
-	for u in get_tree().get_nodes_in_group("Unit"):
-		if is_instance_valid(u) and not u.is_dragging:
-			count += 1
-	return count
+	return UnitManager.count_units()
 
 # 레벨업 비용: Lv1→2, Lv2→3, Lv3→4, Lv4→5
 const LEVEL_UP_COSTS: Array = [12, 22, 36, 60]
@@ -111,10 +112,7 @@ func _ready():
 	await get_tree().process_frame
 	reroll(true)
 	GameEvents.gold_changed.emit(current_gold)
-
-	# SkillTree: 응급 보급 — spawn a free random 1-star T1 unit
-	if SkillTree.is_unlocked("global_emergency_supply"):
-		_spawn_free_starter_unit()
+	UnitManager.update_synergies() # drop synergies left over from the previous run
 
 
 func _on_gold_earned(amount: int):
@@ -127,8 +125,16 @@ func _on_gold_spent(amount: int):
 	GameEvents.gold_changed.emit(current_gold)
 
 
+func get_reroll_price() -> int:
+	return max(1, reroll_cost - RelicManager.get_reroll_discount())
+
+
+func get_unit_price(item: Dictionary) -> int:
+	return max(1, item.cost - RelicManager.get_buy_discount())
+
+
 func reroll(is_free: bool = false):
-	var effective_cost: int = max(1, reroll_cost - RelicManager.get_reroll_discount())
+	var effective_cost: int = get_reroll_price()
 	if is_free or current_gold >= effective_cost:
 		if not is_free:
 			GameEvents.gold_spent.emit(effective_cost)
@@ -178,13 +184,17 @@ func buy_unit_from_slot(slot_index: int):
 	if _count_active_units() >= get_max_units():
 		GameEvents.unit_slots_full.emit()
 		return
-	var effective_cost: int = max(1, item.cost - RelicManager.get_buy_discount())
+	var effective_cost: int = get_unit_price(item)
 	if current_gold >= effective_cost:
 		# 기존에 드래그 중인 유닛이 있으면 먼저 안전한 위치에 배치
 		placement_manager.force_drop_current()
 		var new_unit = unit_scene.instantiate()
 		new_unit.unit_type = item.unit_type as Unit.UnitType
-		get_tree().root.add_child(new_unit)
+		new_unit.invested_gold = effective_cost
+		get_tree().current_scene.add_child(new_unit)
+		_pending_unit = new_unit
+		_pending_item = item
+		_pending_cost = effective_cost
 		item.is_sold = true
 		GameEvents.shop_refreshed.emit(shop_slots)
 		GameEvents.gold_spent.emit(effective_cost)
@@ -192,6 +202,18 @@ func buy_unit_from_slot(slot_index: int):
 		call_deferred("_start_unit_drag", new_unit)
 	else:
 		GameEvents.not_enough_gold.emit()
+
+
+## Refund a unit that was bought but not placed yet.
+func cancel_purchase(unit: Unit) -> void:
+	if unit != _pending_unit:
+		return
+	_pending_unit = null
+	_pending_item.is_sold = false
+	unit.queue_free()
+	GameEvents.gold_earned.emit(_pending_cost)
+	GameEvents.shop_refreshed.emit(shop_slots)
+	UnitManager.update_synergies()
 
 
 func upgrade_base() -> bool:
@@ -210,15 +232,3 @@ func upgrade_base() -> bool:
 func _start_unit_drag(unit: Unit) -> void:
 	if is_instance_valid(unit) and placement_manager:
 		placement_manager.begin_placement_from_shop(unit)
-
-
-func _spawn_free_starter_unit():
-	if not unit_scene:
-		return
-	if _count_active_units() >= get_max_units():
-		return
-	var t1_pool: Array = UNIT_POOL_BY_LEVEL[1]
-	var new_unit = unit_scene.instantiate()
-	new_unit.unit_type = t1_pool[randi() % t1_pool.size()] as Unit.UnitType
-	get_tree().root.add_child(new_unit)
-	new_unit.global_position = Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
