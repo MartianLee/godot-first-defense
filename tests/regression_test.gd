@@ -643,6 +643,107 @@ func test_mouse_wheel_zooms() -> void:
 	ok(cam.size < before, "size stayed %s" % cam.size)
 
 
+# ── Map scenery ──────────────────────────────────────────────────────────────
+
+func test_forest_reaches_the_edges_of_every_screen() -> void:
+	var cam: Camera3D = node("Camera3D")
+	await _in_every_screen_shape(func(shape: Vector2i) -> void:
+		for direction: Vector2 in [Vector2(1, 1), Vector2(-1, -1)]:
+			for i in 20:
+				cam._handle_pan(direction * 500.0)
+			var view := get_viewport().get_visible_rect().size
+			for corner: Vector2 in [Vector2.ZERO, Vector2(view.x, 0), Vector2(0, view.y), view]:
+				var at: Vector3 = Plane.PLANE_XZ.intersects_ray(cam.project_ray_origin(corner), cam.project_ray_normal(corner))
+				var half: Vector2 = node("Surface").mesh.size * 0.5
+				ok(absf(at.x) < half.x and absf(at.z) < half.y, "%s: the ground ends before %s" % [shape, at])
+				var nearest := INF
+				for prop: Dictionary in node("Decorations").props:
+					nearest = minf(nearest, prop.position.distance_to(at))
+				ok(nearest < 5.0, "%s: nothing grows around %s" % [shape, at]))
+
+
+func test_scenery_keeps_off_the_path_and_the_cabin() -> void:
+	for stage in 4:
+		node("MapManager")._apply_stage_immediate(stage)
+		await frames(2)
+		var props: Array = node("Decorations").props
+		ok(props.size() > 100, "stage %d has only %d props" % [stage, props.size()])
+		for prop: Dictionary in props:
+			if prop.is_burrow:
+				continue
+			ok(_path_distance(prop.position) >= 0.7 + prop.radius, "stage %d: prop on the path at %s" % [stage, prop.position])
+			ok(prop.position.length() > 2.2, "stage %d: prop in the cabin at %s" % [stage, prop.position])
+
+
+func test_trees_never_hide_the_field() -> void:
+	for stage in 4:
+		node("MapManager")._apply_stage_immediate(stage)
+		await frames(2)
+		for prop: Dictionary in node("Decorations").props:
+			if prop.height < 1.8 or prop.is_burrow:
+				continue
+			# Seen from 45 degrees, something 3 high covers the 3 units behind it.
+			var covered := Rect2(prop.position.x - prop.radius, prop.position.z - prop.height, prop.radius * 2.0, prop.height)
+			ok(not covered.intersects(Rect2(-9, -9, 18, 18)), "stage %d: the tree at %s hides the field" % [stage, prop.position])
+
+
+func test_every_map_has_its_own_look() -> void:
+	var looks: Array = []
+	for stage in 4:
+		node("MapManager")._apply_stage_immediate(stage)
+		await frames(2)
+		var kinds := {}
+		for prop: Dictionary in node("Decorations").props:
+			kinds[prop.kind] = true
+		var grass: Color = node("Surface").material_override.get_shader_parameter("grass")
+		for other: Dictionary in looks:
+			var shared := kinds.keys().filter(func(k: int) -> bool: return other.kinds.has(k))
+			ok(shared.size() <= 2, "stage %d shares %d kinds of props with another one" % [stage, shared.size()])
+			ok(grass != other.grass, "stage %d has the ground of another one" % stage)
+		looks.append({"kinds": kinds, "grass": grass})
+
+
+func test_painted_path_is_where_the_enemies_walk() -> void:
+	for stage in 4:
+		node("MapManager")._apply_stage_immediate(stage)
+		var curve: Curve3D = node("EnemyPath").curve
+		var material: ShaderMaterial = node("Surface").material_override
+		var painted: PackedVector2Array = material.get_shader_parameter("path_points")
+		eq(material.get_shader_parameter("path_count"), curve.point_count, "points of the painted path")
+		for i in curve.point_count:
+			var p := curve.get_point_position(i)
+			eq(painted[i], Vector2(p.x, p.z), "stage %d, point %d" % [stage, i])
+
+
+func test_props_make_room_for_units() -> void:
+	var scenery := node("Decorations")
+	ok(scenery.movable.size() > 3, "only %d props stand in the field" % scenery.movable.size())
+	var prop: Node3D = scenery.movable[0]
+	var u := spawn_unit(UNIT.VINE_GOLEM, 1, prop.position)
+	await frames(20)
+	ok(not prop.visible, "the prop sticks out of the unit")
+	u.global_position = Vector3(0, 0, 20)
+	await frames(20)
+	ok(prop.visible, "the prop did not come back")
+
+
+func test_units_cannot_be_put_inside_the_cabin() -> void:
+	for at: Vector3 in [Vector3.ZERO, Vector3(0.5, 0, 0.3), Vector3(-0.8, 0, 0.6)]:
+		var valid: Vector3 = node("PlacementManager")._get_valid_pos(at)
+		ok(valid.length() > 1.7, "%s became %s" % [at, valid])
+		ok(_path_distance(valid) >= 1.19, "%s became %s on the path" % [at, valid])
+
+
+func test_tapping_the_forest_does_not_place_a_unit_there() -> void:
+	eq(node("PlacementManager")._raycast_ground(node("Camera3D").unproject_position(Vector3(0, 0, -11.5))), Vector3.INF, "ground hit in the forest")
+
+
+func test_warmup_builds_the_scenery_in_advance() -> void:
+	SceneryMeshBuilder._meshes.clear()
+	await node("Warmup").prepare()
+	eq(SceneryMeshBuilder._meshes.size(), SceneryMeshBuilder.Kind.size(), "scenery models")
+
+
 # ── Warm-up ──────────────────────────────────────────────────────────────────
 
 func test_warmup_builds_every_character_in_advance() -> void:

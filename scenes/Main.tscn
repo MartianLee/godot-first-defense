@@ -7,27 +7,31 @@
 [ext_resource type="Script" uid="uid://cfm6d5yx11csy" path="res://scripts/ShopManager.gd" id="6_shop_script"]
 [ext_resource type="PackedScene" uid="uid://c8v1e2w3x4y51" path="res://scenes/Unit.tscn" id="7_unit_scene"]
 [ext_resource type="PackedScene" uid="uid://cax2w3x4y5055" path="res://scenes/Cabin.tscn" id="8_cabin_scene"]
-[ext_resource type="PackedScene" uid="uid://c1ryj75ch3usp" path="res://scenes/Tree.tscn" id="9_tree_scene"]
-[ext_resource type="PackedScene" uid="uid://c2ryj75ch3usq" path="res://scenes/Rock.tscn" id="10_rock_scene"]
 [ext_resource type="Script" uid="uid://i4y1el3ovkxu" path="res://scripts/CameraController.gd" id="11_cam_script"]
 [ext_resource type="Script" uid="uid://cmap1mgr1a2b3" path="res://scripts/MapManager.gd" id="12_map_script"]
-
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
-sky_top_color = Color(0.384, 0.455, 0.549, 1)
-sky_horizon_color = Color(0.646, 0.656, 0.671, 1)
-ground_horizon_color = Color(0.646, 0.656, 0.671, 1)
-
-[sub_resource type="Sky" id="Sky_1"]
-sky_material = SubResource("ProceduralSkyMaterial_1")
+[ext_resource type="Script" path="res://scripts/MapScenery.gd" id="13_scenery_script"]
+[ext_resource type="Shader" path="res://scripts/ground.gdshader" id="14_ground_shader"]
+[ext_resource type="Texture2D" path="res://assets/ground/noise.png" id="15_noise"]
+[ext_resource type="Texture2D" path="res://assets/ground/marks.png" id="16_marks"]
 
 [sub_resource type="Environment" id="Environment_1"]
-background_mode = 2
-sky = SubResource("Sky_1")
-tonemap_mode = 2
+background_mode = 1
+background_color = Color(0.2, 0.35, 0.2, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.5
 glow_enabled = true
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Grass"]
-albedo_color = Color(0.2, 0.5, 0.2, 1)
+[sub_resource type="ShaderMaterial" id="Material_Ground"]
+shader = ExtResource("14_ground_shader")
+shader_parameter/noise = ExtResource("15_noise")
+shader_parameter/marks = ExtResource("16_marks")
+
+[sub_resource type="PlaneMesh" id="Mesh_Ground"]
+size = Vector2(100, 100)
+
+[sub_resource type="BoxShape3D" id="Shape_Ground"]
+size = Vector3(20, 1, 20)
 
 [sub_resource type="Curve3D" id="Curve3D_1"]
 _data = {
@@ -35,9 +39,6 @@ _data = {
 "tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0)
 }
 point_count = 6
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Path"]
-albedo_color = Color(0.7, 0.5, 0.3, 1)
 
 [node name="Main" type="Node3D" unique_id=1983653441]
 
@@ -329,61 +330,24 @@ script = ExtResource("12_map_script")
 
 [node name="Map" type="Node3D" parent="." unique_id=635190561]
 
-[node name="Ground" type="CSGBox3D" parent="Map" unique_id=1667353945]
+[node name="Ground" type="StaticBody3D" parent="Map" unique_id=1667353945]
+
+[node name="Field" type="CollisionShape3D" parent="Map/Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-use_collision = true
-size = Vector3(20, 1, 20)
-material = SubResource("StandardMaterial3D_Grass")
+shape = SubResource("Shape_Ground")
+
+[node name="Surface" type="MeshInstance3D" parent="Map/Ground"]
+cast_shadow = 0
+material_override = SubResource("Material_Ground")
+mesh = SubResource("Mesh_Ground")
 
 [node name="Cabin" parent="Map" unique_id=1858876671 instance=ExtResource("8_cabin_scene")]
 
 [node name="EnemyPath" type="Path3D" parent="Map" unique_id=450953873]
 curve = SubResource("Curve3D_1")
 
-[node name="PathVisual" type="CSGPolygon3D" parent="Map/EnemyPath" unique_id=656848194]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
-polygon = PackedVector2Array(-0.7, 0, 0.7, 0, 0.7, 0.1, -0.7, 0.1)
-mode = 2
-path_node = NodePath("..")
-path_interval_type = 0
-path_interval = 1.0
-path_simplify_angle = 0.0
-path_rotation = 1
-path_rotation_accurate = false
-path_local = false
-path_continuous_u = true
-path_u_distance = 1.0
-path_joined = false
-material = SubResource("StandardMaterial3D_Path")
-
 [node name="Decorations" type="Node3D" parent="Map" unique_id=1762543055]
-
-[node name="Tree1" parent="Map/Decorations" unique_id=1714285582 instance=ExtResource("9_tree_scene")]
-transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -9.5, 0, -5)
-
-[node name="Tree2" parent="Map/Decorations" unique_id=1701403560 instance=ExtResource("9_tree_scene")]
-transform = Transform3D(0.174, 0, 0.985, 0, 1, 0, -0.985, 0, 0.174, -9, 0, 3.5)
-
-[node name="Tree3" parent="Map/Decorations" unique_id=69516889 instance=ExtResource("9_tree_scene")]
-transform = Transform3D(-0.342, 0, 0.94, 0, 1, 0, -0.94, 0, -0.342, -5, 0, -9.5)
-
-[node name="Tree4" parent="Map/Decorations" unique_id=968164469 instance=ExtResource("9_tree_scene")]
-transform = Transform3D(0.94, 0, 0.342, 0, 1, 0, -0.342, 0, 0.94, 4, 0, -9.5)
-
-[node name="Tree5" parent="Map/Decorations" unique_id=896007361 instance=ExtResource("9_tree_scene")]
-transform = Transform3D(-0.985, 0, 0.174, 0, 1, 0, -0.174, 0, -0.985, 9.5, 0, -4)
-
-[node name="Rock1" parent="Map/Decorations" unique_id=647047390 instance=ExtResource("10_rock_scene")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 5)
-
-[node name="Rock2" parent="Map/Decorations" unique_id=1288478837 instance=ExtResource("10_rock_scene")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 6)
-
-[node name="Tree6" parent="Map/Decorations" unique_id=1832406908 instance=ExtResource("9_tree_scene")]
-transform = Transform3D(-0.94, 0, -0.342, 0, 1, 0, 0.342, 0, -0.94, 9, 0, 5.5)
-
-[node name="Tree7" parent="Map/Decorations" unique_id=1897513935 instance=ExtResource("9_tree_scene")]
-transform = Transform3D(-0.819, 0, 0.574, 0, 1, 0, -0.574, 0, -0.819, 5, 0, 9.5)
+script = ExtResource("13_scenery_script")
 
 [connection signal="timeout" from="WaveManager/Timer" to="WaveManager" method="_on_timer_timeout"]
 [connection signal="pressed" from="HUD/Control/UnitInfoPanel/SellButton" to="HUD" method="_on_sell_button_pressed"]

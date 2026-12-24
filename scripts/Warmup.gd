@@ -59,6 +59,9 @@ func _steps() -> Array[Callable]:
 		steps.append(func() -> void: _show(UnitMeshBuilder.build(unit_type)))
 	for variant: int in Enemy.EnemyVariant.values():
 		steps.append(func() -> void: _show(EnemyMeshBuilder.build(variant)))
+	for kind: int in SceneryMeshBuilder.Kind.values():
+		steps.append(func() -> void: _show(SceneryMeshBuilder.build(kind)))
+	steps.append(_show_scenery)
 	for path: String in ["res://assets/bgm/03-battle.mp3", "res://assets/bgm/04-boss.mp3"]:
 		steps.append(_decode_music.bind(path))
 	steps.append_array([_show_selected_unit, _show_health_bar, _show_projectile, _show_hit_effect, _show_gold_popup] as Array[Callable])
@@ -81,6 +84,15 @@ func _show_map_part(node: Node) -> void:
 	elif node is WorldEnvironment:
 		_kept.append(node.environment)
 	_stage.add_child(node)
+
+
+## Batches of models have a shader variant of their own.
+func _show_scenery() -> void:
+	_show(MapScenery.batch(SceneryMeshBuilder.mesh(SceneryMeshBuilder.Kind.PINE), [Transform3D.IDENTITY]))
+	var air := MapScenery.weather(MapManagerScript.STAGES[1].scenery.weather)
+	_kept.append(air.mesh)
+	air.process_mode = Node.PROCESS_MODE_ALWAYS
+	_show(air)
 
 
 func _show_selected_unit() -> void:

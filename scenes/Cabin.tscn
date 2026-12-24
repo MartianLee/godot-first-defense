@@ -1,37 +1,14 @@
-[gd_scene load_steps=5 format=3 uid="uid://cax2w3x4y5055"]
+[gd_scene format=3 uid="uid://cax2w3x4y5055"]
 
 [ext_resource type="Script" path="res://scripts/Base.gd" id="1_script"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Body"]
-albedo_color = Color(0.45, 0.3, 0.15, 1)
+[sub_resource type="BoxShape3D" id="Shape_1"]
+size = Vector3(2.4, 2.4, 2)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Roof"]
-albedo_color = Color(0.15, 0.35, 0.15, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Chimney"]
-albedo_color = Color(0.3, 0.3, 0.3, 1)
-
-[node name="Cabin" type="CSGCombiner3D"]
-use_collision = true
+[node name="Cabin" type="StaticBody3D"]
 script = ExtResource("1_script")
 max_health = 20.0
 
-[node name="Body" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
-size = Vector3(2, 1.5, 2)
-material = SubResource("StandardMaterial3D_Body")
-
-[node name="Roof" type="CSGBox3D" parent="."]
-transform = Transform3D(0.707107, -0.707107, 0, 0.707107, 0.707107, 0, 0, 0, 1, 0, 1.8, 0)
-size = Vector3(1.5, 1.5, 2.2)
-material = SubResource("StandardMaterial3D_Roof")
-
-[node name="Chimney" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1.5, 0.5)
-size = Vector3(0.4, 1, 0.4)
-material = SubResource("StandardMaterial3D_Chimney")
-
-[node name="Door" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1)
-size = Vector3(0.6, 0.9, 0.1)
-material = SubResource("StandardMaterial3D_Chimney")
+[node name="Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("Shape_1")

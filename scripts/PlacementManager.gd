@@ -264,9 +264,11 @@ func _raycast_ground(screen_pos: Vector2) -> Vector3:
 	var r := space.intersect_ray(q)
 	return r.position if r else Vector3.INF
 
-## 탭 위치를 적 경로와 겹치지 않는 유효 배치 위치로 보정
+## 탭 위치를 오두막·적 경로와 겹치지 않는 유효 배치 위치로 보정
 func _get_valid_pos(pos: Vector3) -> Vector3:
 	pos.y = 0.0
+	if pos.length() < CABIN_CLEARANCE:
+		pos = (pos.normalized() if pos.length() > 0.1 else Vector3.BACK) * CABIN_CLEARANCE
 	if not enemy_path:
 		return pos
 	var curve := enemy_path.curve

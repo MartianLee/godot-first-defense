@@ -5,6 +5,7 @@ var current_health: float
 var is_destroyed: bool = false
 
 func _ready():
+	add_child(SceneryMeshBuilder.build(SceneryMeshBuilder.Kind.CABIN))
 	max_health += SkillTree.get_base_hp_bonus()
 	current_health = max_health
 	GameEvents.base_damaged.connect(_on_base_damaged)
