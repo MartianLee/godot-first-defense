@@ -1,6 +1,6 @@
 # First Defense
 
-`First Defense`는 Godot 4.6 기반의 2.5D 로그라이크 타워 디펜스 프로토타입입니다.  
+`First Defense`는 Godot 4.8 기반의 2.5D 로그라이크 타워 디펜스 프로토타입입니다.  
 동물 유닛 조합, 태그 시너지, 실시간 배치, 메타 성장(스킬 트리/유물)을 중심으로 설계되었습니다.
 
 ## 핵심 특징
@@ -75,10 +75,18 @@ flowchart TD
 
 ## 실행 방법
 
-1. Godot Engine `4.6` 설치
+1. Godot Engine `4.8` 설치
 2. 프로젝트 열기: `project.godot`
 3. 에디터에서 `Run` 실행  
    기본 시작 씬: `res://scenes/Lobby.tscn`
+
+## 테스트
+
+```bash
+godot --headless --fixed-fps 60 --path . res://tests/regression.tscn
+```
+
+실제 `Main.tscn`으로 회귀 테스트를 실행합니다(실패 시 종료 코드 1). 기존 세이브 파일은 건드리지 않습니다.
 
 ## 문서
 

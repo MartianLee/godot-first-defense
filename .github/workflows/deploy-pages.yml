@@ -23,24 +23,24 @@ jobs:
 
       - name: Download Godot and export templates
         env:
-          GODOT_VERSION: "4.6-stable"
-          GODOT_BIN: "Godot_v4.6-stable_linux.x86_64"
+          GODOT_VERSION: "4.8-stable"
+          GODOT_BIN: "Godot_v4.8-stable_linux.x86_64"
         run: |
           set -eux
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.6.stable"
-          curl -L -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.6-stable_linux.x86_64.zip"
-          curl -L -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.6-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          curl -L -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.8-stable_linux.x86_64.zip"
+          curl -L -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.8-stable_export_templates.tpz"
           unzip -q godot.zip -d "$RUNNER_TEMP/godot"
-          unzip -q templates.tpz -d "$HOME/.local/share/godot/export_templates/4.6.stable"
-          if [ -d "$HOME/.local/share/godot/export_templates/4.6.stable/templates" ]; then
-            mv "$HOME/.local/share/godot/export_templates/4.6.stable/templates/"* "$HOME/.local/share/godot/export_templates/4.6.stable/"
-            rmdir "$HOME/.local/share/godot/export_templates/4.6.stable/templates"
+          unzip -q templates.tpz -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          if [ -d "$HOME/.local/share/godot/export_templates/4.8.stable/templates" ]; then
+            mv "$HOME/.local/share/godot/export_templates/4.8.stable/templates/"* "$HOME/.local/share/godot/export_templates/4.8.stable/"
+            rmdir "$HOME/.local/share/godot/export_templates/4.8.stable/templates"
           fi
           chmod +x "$RUNNER_TEMP/godot/${GODOT_BIN}"
 
       - name: Export Web build
         env:
-          GODOT_BIN: "Godot_v4.6-stable_linux.x86_64"
+          GODOT_BIN: "Godot_v4.8-stable_linux.x86_64"
         run: |
           set -eux
           mkdir -p build/web

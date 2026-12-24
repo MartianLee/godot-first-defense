@@ -1,6 +1,6 @@
 # First Defense
 
-`First Defense` is a Godot 4.6-based 2.5D roguelike tower defense prototype.  
+`First Defense` is a Godot 4.8-based 2.5D roguelike tower defense prototype.  
 It focuses on unit combinations, tag-based synergies, real-time placement, and meta progression (skill tree + relics).
 
 Korean README: [`README.kr.md`](README.kr.md)
@@ -77,10 +77,18 @@ flowchart TD
 
 ## Getting Started
 
-1. Install Godot Engine `4.6`.
+1. Install Godot Engine `4.8`.
 2. Open the project via `project.godot`.
 3. Click `Run` in the editor.  
    Default entry scene: `res://scenes/Lobby.tscn`
+
+## Tests
+
+```bash
+godot --headless --fixed-fps 60 --path . res://tests/regression.tscn
+```
+
+Runs the regression suite against the real `Main.tscn` (exit code 1 on failure). Your save file is not touched.
 
 ## Documents
 
