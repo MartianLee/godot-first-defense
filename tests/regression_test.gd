@@ -572,6 +572,77 @@ func test_game_over_panel_covers_the_rest_of_the_hud() -> void:
 	eq(panel.get_index(), panel.get_parent().get_child_count() - 1, "game over panel draw order")
 
 
+# ── Camera ───────────────────────────────────────────────────────────────────
+
+## Runs `check` in windows shaped like a PC, a phone and a tablet.
+func _in_every_screen_shape(check: Callable) -> void:
+	var before := get_window().size
+	for shape: Vector2i in [Vector2i(1280, 720), Vector2i(1688, 780), Vector2i(1133, 744)]:
+		get_window().size = shape
+		await frames(3)
+		await check.call(shape)
+	get_window().size = before
+	await frames(3)
+
+
+func test_game_fills_every_screen_shape() -> void:
+	await _in_every_screen_shape(func(shape: Vector2i) -> void:
+		var view := get_viewport().get_visible_rect().size
+		ok(absf(view.x / view.y - float(shape.x) / shape.y) < 0.01, "%s shows %s, so it has black bars" % [shape, view]))
+
+
+func test_whole_map_is_visible_between_the_panels() -> void:
+	await _in_every_screen_shape(func(shape: Vector2i) -> void:
+		var hud := node("HUD")
+		var free := Rect2(hud.synergy_bg.get_global_rect().end.x, hud.top_bar_bg.size.y, 0, 0)
+		free.end = Vector2(hud.shop_bg.get_global_rect().position.x, get_viewport().get_visible_rect().size.y)
+		for corner: Vector3 in [Vector3(-9, 0, -9), Vector3(9, 0, -9), Vector3(-9, 0, 9), Vector3(9, 0, 9)]:
+			var at: Vector2 = node("Camera3D").unproject_position(corner)
+			ok(free.has_point(at), "%s: %s is at %s, outside %s" % [shape, corner, at, free]))
+
+
+func test_map_follows_the_finger() -> void:
+	var cam: Camera3D = node("Camera3D")
+	for zoom: float in [1.0, 2.0]:
+		cam.set_zoom(zoom)
+		var from := cam.unproject_position(Vector3.ZERO)
+		cam._handle_pan(Vector2(30, 20))
+		ok(cam.unproject_position(Vector3.ZERO).distance_to(from + Vector2(30, 20)) < 1.0, "zoom %s: the map moved by %s" % [zoom, cam.unproject_position(Vector3.ZERO) - from])
+
+
+func test_camera_never_loses_the_map() -> void:
+	var cam: Camera3D = node("Camera3D")
+	for zoom: float in [0.1, 1.0, 5.0]:
+		cam.set_zoom(zoom)
+		for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			for i in 20:
+				cam._handle_pan(direction * 500.0)
+			var center := get_viewport().get_visible_rect().get_center()
+			var ground: Vector3 = Plane.PLANE_XZ.intersects_ray(cam.project_ray_origin(center), cam.project_ray_normal(center))
+			ok(maxf(absf(ground.x), absf(ground.z)) <= 10.0, "zoom %s, %s: looking at %s" % [zoom, direction, ground])
+
+
+func test_every_corner_can_be_reached_when_zoomed_in() -> void:
+	var cam: Camera3D = node("Camera3D")
+	cam.set_zoom(5.0)
+	for corner: Vector3 in [Vector3(-8, 0, -8), Vector3(8, 0, 8)]:
+		for i in 20:
+			cam._handle_pan(Vector2(-corner.x, -corner.z) * 50.0)
+		ok(get_viewport().get_visible_rect().grow(-150.0).has_point(cam.unproject_position(corner)), "%s is at %s" % [corner, cam.unproject_position(corner)])
+
+
+func test_mouse_wheel_zooms() -> void:
+	var cam: Camera3D = node("Camera3D")
+	var before := cam.size
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.position = Vector2(640, 400)
+	wheel.pressed = true
+	get_viewport().push_input(wheel, true)
+	await frames(2)
+	ok(cam.size < before, "size stayed %s" % cam.size)
+
+
 # ── Warm-up ──────────────────────────────────────────────────────────────────
 
 func test_warmup_builds_every_character_in_advance() -> void:
