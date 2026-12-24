@@ -83,7 +83,7 @@ var _rock_scene: PackedScene = null
 ## MAX_3D_HEIGHT rows at most and scaled up; the UI keeps the full resolution.
 const MAX_3D_HEIGHT: float = 1080.0
 
-func render_scale_for(window_height: float) -> float:
+static func render_scale_for(window_height: float) -> float:
 	return minf(1.0, MAX_3D_HEIGHT / maxf(1.0, window_height))
 
 func _limit_3d_resolution() -> void:

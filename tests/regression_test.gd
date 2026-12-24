@@ -572,6 +572,49 @@ func test_game_over_panel_covers_the_rest_of_the_hud() -> void:
 	eq(panel.get_index(), panel.get_parent().get_child_count() - 1, "game over panel draw order")
 
 
+# ── Warm-up ──────────────────────────────────────────────────────────────────
+
+func test_warmup_builds_every_character_in_advance() -> void:
+	UnitMeshBuilder._meshes.clear()
+	EnemyMeshBuilder._meshes.clear()
+	await node("Warmup").prepare()
+	eq(UnitMeshBuilder._meshes.size(), UNIT.size(), "unit models")
+	eq(EnemyMeshBuilder._meshes.size(), Enemy.EnemyVariant.size(), "enemy models")
+
+
+func test_warmup_leaves_nothing_on_the_map() -> void:
+	var root_nodes := get_tree().root.get_child_count()
+	var camera := get_viewport().get_camera_3d()
+	var environment: Environment = node("WorldEnvironment").environment
+	await node("Warmup").prepare()
+	await frames(2)
+	eq(get_tree().root.get_child_count(), root_nodes, "nodes below root")
+	eq(node("Warmup").get_child_count(), 0, "nodes of the warm-up")
+	eq(get_viewport().get_camera_3d(), camera, "camera")
+	eq(get_viewport().world_3d.environment, environment, "environment")
+	eq(units().size() + get_tree().get_node_count_in_group("Enemy") + get_tree().get_node_count_in_group("HitEffect"), 0, "characters and effects")
+
+
+func test_warmup_decodes_the_battle_music() -> void:
+	await node("Warmup").prepare()
+	for player: AudioStreamPlayer in [node("HUD")._bgm_battle, node("HUD")._bgm_boss]:
+		ok(player.stream in node("Warmup")._kept, "%s is not prepared" % player.stream.resource_path)
+		ok(player.stream.loop, "%s would stop at its end" % player.stream.resource_path)
+
+
+func test_warmup_reports_its_progress() -> void:
+	var seen: Array[float] = []
+	var on_progress := func(done: float) -> void: seen.append(done)
+	node("Warmup").progressed.connect(on_progress)
+	await node("Warmup").prepare()
+	node("Warmup").progressed.disconnect(on_progress)
+	ok(seen.size() > 10, "only %d steps" % seen.size())
+	var sorted := seen.duplicate()
+	sorted.sort()
+	eq(seen, sorted, "progress")
+	eq(seen.back(), 1.0, "final progress")
+
+
 # ── Placement ────────────────────────────────────────────────────────────────
 
 func test_bought_unit_appears_on_the_map() -> void:

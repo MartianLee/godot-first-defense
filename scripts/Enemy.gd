@@ -198,15 +198,19 @@ func _heal_nearby_enemies() -> void:
 			enemy.current_health = min(enemy.current_health + heal_amount, enemy.max_health)
 			enemy._update_health_bar()
 
-func _spawn_gold_popup() -> void:
+func make_gold_label(text: String) -> Label3D:
 	var label := Label3D.new()
-	label.text = "+%d" % gold_reward
+	label.text = text
 	label.modulate = Color(1.0, 0.88, 0.2)
 	label.font_size = 104
 	label.outline_size = 12
 	label.no_depth_test = true
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.render_priority = 1
+	return label
+
+func _spawn_gold_popup() -> void:
+	var label := make_gold_label("+%d" % gold_reward)
 	get_tree().root.add_child(label)
 	label.global_position = global_position + Vector3(0, 1.2, 0)
 
