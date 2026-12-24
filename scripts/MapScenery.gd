@@ -17,7 +17,7 @@ var movable: Array[Node3D] = []     # props in the field that step aside for uni
 
 var _path: Array = []
 var _rng := RandomNumberGenerator.new()
-var _batches: Dictionary = {}       # Vector2i(kind, side of the map) -> Array[Transform3D]
+var _batches: Dictionary = {}       # Vector2i(kind, part of the map) -> Array[Transform3D]
 
 
 ## `look` is the "scenery" entry of a stage; the same stage always looks the same.
@@ -182,9 +182,10 @@ func _is_free(at: Vector3, radius: float, spacing: float) -> bool:
 
 
 func _plant(kind: Kind, at: Vector3, size: float) -> void:
-	# One batch per side of the map, so that sides out of view are not drawn
-	var side := (0 if at.z < -FIELD else 1 if at.z > FIELD else 2 if at.x < 0 else 3)
-	var key := Vector2i(kind, side)
+	# One batch per part of the map, so that parts out of view are not drawn
+	var part := 0 if at.x < -18.0 else 1 if at.x > 18.0 else 2 if at.z < -15.0 else 3 if at.z > 13.0 \
+		else 4 if at.x < -FIELD else 5 if at.x > FIELD else 6
+	var key := Vector2i(kind, part)
 	if not _batches.has(key):
 		_batches[key] = []
 	_batches[key].append(_turned(at, size, 0.6))

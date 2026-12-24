@@ -180,7 +180,7 @@ func _blob(pos: Vector3, size: Vector3, color: Color, rot: Vector3, bulge_v: flo
 	var rings := 5 if width_max < 0.2 else 10 if size.y > 0.6 else 8 if size.y > 0.35 else 6
 	var segments := 18 if width_max > 0.6 else 14 if width_max > 0.35 else 10 if width_max > 0.15 else 7
 	if _detail < 1.0:
-		rings = maxi(4, roundi(rings * _detail))
+		rings = maxi(4, roundi(rings * _detail * 0.8))
 		segments = maxi(6, roundi(segments * _detail))
 	var basis := Basis.from_euler(rot * PI / 180.0)
 	var points := PackedVector3Array()

@@ -32,7 +32,7 @@ static func build(kind: Kind) -> Node3D:
 
 
 func _create_mesh(kind: Kind) -> ArrayMesh:
-	_detail = 1.0 if kind == Kind.CABIN else 0.65
+	_detail = 1.0 if kind == Kind.CABIN else 0.6
 	match kind:
 		Kind.CABIN: _cabin()
 		Kind.BURROW: _burrow(Color("7d5a3a"), Color("6fae3e"), Color("d8483c"))
