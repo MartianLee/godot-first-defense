@@ -1,95 +1,95 @@
 # First Defense
 
-`First Defense`는 Godot 4.8 기반의 2.5D 로그라이크 타워 디펜스 프로토타입입니다.  
-동물 유닛 조합, 태그 시너지, 실시간 배치, 메타 성장(스킬 트리/유물)을 중심으로 설계되었습니다.
+**동물 친구들을 합체시켜 숲속 오두막을 버섯 군단에게서 지키는 타워 디펜스입니다.**
 
-## 핵심 특징
+[**▶ 브라우저에서 바로 플레이**](https://martianlee.github.io/godot-first-defense/) · [English](README.md)
 
-- 로비 → 전투 → 결과로 이어지는 런 기반 루프
-- 유닛 3합체(성급 업) + 태그 시너지(자연/수호/독/연쇄/음악/야수)
-- 실시간 배치/이동 + 상점 리롤/기지 레벨업 경제 시스템
-- 웨이브 타입(러시/정예/군세/보스) 기반 난이도 변주
-- 스테이지 전환(MapManager)과 런 단위 유물 시스템(RelicManager)
-- 런 간 영구 성장(SkillTree Autoload, `user://meta_progress.cfg`)
+![초원 전투](documents/screenshots/battle.jpg)
 
-## 게임 흐름
+| 화산 지대의 보스 웨이브 | 로비 |
+| --- | --- |
+| ![보스 웨이브](documents/screenshots/boss.jpg) | ![로비](documents/screenshots/lobby.jpg) |
 
-1. `Lobby.tscn`에서 스킬 트리/기록 확인 후 시작
-2. `Main.tscn`에서 준비 단계와 전투 웨이브 반복
-3. 오두막 파괴 시 결과 패널에서 정수 획득 후 로비 복귀
+## 게임 소개
 
-## 아키텍처 (Mermaid)
+- **동물 유닛 15종과 버섯 적 6종.** 생김새와 능력이 모두 다릅니다.
+- **같은 유닛 셋을 모으면 합체**해 최대 3성까지 강해집니다.
+- **시너지 6종**(자연, 수호, 독, 연쇄, 음악, 야수)이 있어 여러 유닛을 섞을수록 유리합니다.
+- **웨이브마다 다른 적**: 빠른 러시, 물량 군세, 단단한 정예가 나오고 10웨이브마다 보스가 등장합니다.
+- **5웨이브마다 유물**을 고르고, **10웨이브마다 맵**이 바뀝니다.
+- **영구 성장**: 한 판이 끝나면 얻는 정수로 로비에서 스킬을 올립니다.
 
-```mermaid
-flowchart TD
-    Lobby[Lobby.tscn<br/>LobbyUI.gd] -->|게임 시작| Main[Main.tscn]
-    Main -->|game_over / run_ended| Lobby
+## 휴대폰에 설치하기
 
-    subgraph Autoload
-      GE[GameEvents.gd<br/>Global Signal Bus]
-      ST[SkillTree.gd<br/>Meta Progression]
-      UM[UnitManager.gd<br/>Synergy + Combination]
-      RM[RelicManager.gd<br/>Run Relics]
-    end
+웹 버전을 앱처럼 설치할 수 있습니다. 가로 전체 화면으로 열리고 오프라인에서도 실행됩니다.
 
-    subgraph Main Scene Managers
-      WM[WaveManager.gd]
-      SM[ShopManager.gd]
-      PM[PlacementManager.gd]
-      MM[MapManager.gd]
-      HUD[HUD.gd]
-    end
+1. 휴대폰에서 <https://martianlee.github.io/godot-first-defense/>를 엽니다.
+2. **아이폰(Safari)**: 공유 → *홈 화면에 추가*. **안드로이드(Chrome)**: ⋮ → *앱 설치* 또는 *홈 화면에 추가*.
+3. 인터넷에 연결된 상태에서 새 아이콘으로 한 번 실행합니다. 그다음부터는 오프라인에서도 됩니다.
 
-    WM --> Enemy[Enemy.tscn / Enemy.gd]
-    SM --> Unit[Unit.tscn / Unit.gd]
-    PM --> Unit
-    Unit --> Projectile[Projectile.tscn / Projectile.gd]
+새 버전은 로비에 있을 때 자동으로 적용됩니다.
 
-    GE <--> WM
-    GE <--> SM
-    GE <--> PM
-    GE <--> MM
-    GE <--> HUD
-    ST --> WM
-    ST --> SM
-    ST --> Unit
-    RM --> WM
-    RM --> SM
-    RM --> Unit
-    UM --> Unit
-    Unit --> UM
-```
+## AI에게 플레이시키기 (MCP)
 
-## 디렉터리 개요
+[`mcp/server.mjs`](mcp/server.mjs)는 AI가 실제 게임을 플레이하게 해 주는 [MCP](https://modelcontextprotocol.io) 서버입니다. 게임 창이 열려 AI가 플레이하는 모습을 볼 수 있고, AI가 생각하는 동안에는 게임 시간이 멈춥니다.
 
-```text
-.
-├─ scenes/          # Lobby, Main, Unit, Enemy 등 씬
-├─ scripts/         # 게임 로직 GDScript
-├─ assets/          # 아이콘, 모델, BGM, 스플래시
-├─ documents/       # PRD / TDD 문서
-├─ ios/             # iOS export/Xcode 관련 파일
-├─ project.godot    # Godot 프로젝트 설정
-└─ export_presets.cfg
-```
+[Node.js](https://nodejs.org) 18 이상과 [Godot](https://godotengine.org/download) 4.8 이상이 필요합니다. 그 밖에 설치할 것은 없습니다.
 
-## 실행 방법
-
-1. Godot Engine `4.8` 설치
-2. 프로젝트 열기: `project.godot`
-3. 에디터에서 `Run` 실행  
-   기본 시작 씬: `res://scenes/Lobby.tscn`
-
-## 테스트
+**Claude Code**: 이 폴더를 열고 `first-defense` 서버를 승인하면 됩니다. 설정은 [`.mcp.json`](.mcp.json)에 들어 있습니다. 다른 폴더에서도 쓰려면 다음 명령으로 등록합니다.
 
 ```bash
-godot --headless --fixed-fps 60 --path . res://tests/regression.tscn
+claude mcp add --scope user first-defense -- node /path/to/godot-first-defense/mcp/server.mjs
 ```
 
-실제 `Main.tscn`으로 회귀 테스트를 실행합니다(실패 시 종료 코드 1). 기존 세이브 파일은 건드리지 않습니다.
+**다른 MCP 클라이언트**:
 
-## 문서
+```json
+{
+  "mcpServers": {
+    "first-defense": {
+      "command": "node",
+      "args": ["/path/to/godot-first-defense/mcp/server.mjs"],
+      "env": { "GODOT": "/path/to/godot" }
+    }
+  }
+}
+```
 
-- 요구사항: `documents/PRD.md`
-- 기술 설계: `documents/TDD.md`
+`GODOT`은 Godot을 자동으로 찾지 못할 때만 적습니다. 연결한 뒤 *"First Defense를 최대한 멀리까지 플레이해 줘"* 라고 말하면 됩니다.
 
+| 도구 | 하는 일 |
+| --- | --- |
+| `start_game` | 창을 띄워 새 판을 시작합니다. `headless`로 하면 화면 없이 빠르게 진행합니다 |
+| `get_guide`, `get_state` | 규칙과 유닛 능력, 현재 상황을 알려 줍니다 |
+| `buy_unit`, `move_unit`, `sell_unit` | 유닛을 사고, 옮기고, 팝니다 |
+| `reroll_shop`, `upgrade_cabin` | 상점을 새로 고치거나 오두막을 올립니다 |
+| `start_wave`, `advance_time` | 게임을 진행합니다. 결정할 일이 생기면 멈춥니다 |
+| `choose_relic` | 제시된 유물 중 하나를 고릅니다 |
+| `take_screenshot`, `stop_game` | 화면을 보거나 게임을 닫습니다 |
+
+AI는 세이브 파일을 따로 쓰므로 내 기록은 바뀌지 않습니다.
+
+## 개발
+
+Godot 4.8로 `project.godot`을 열고 *실행*을 누릅니다. `main`에 푸시하면 웹 버전이 GitHub Pages에 배포됩니다.
+
+```bash
+# 실제 메인 씬으로 게임 로직 검사
+godot --headless --fixed-fps 60 --path . res://tests/regression.tscn
+
+# MCP 서버 검사: 게임을 띄워 1웨이브를 플레이
+node --test mcp/server.test.mjs
+```
+
+```text
+scenes/      로비, 메인 씬, 유닛, 적
+scripts/     게임 로직
+  GameEvents, UnitManager, SkillTree, RelicManager   공용 상태와 시그널
+  WaveManager, ShopManager, PlacementManager, MapManager, HUD   한 판의 진행
+  CartoonMesh, UnitMeshBuilder, EnemyMeshBuilder     코드로 만드는 캐릭터
+  AgentPlayer                                        AI 플레이어용 명령
+mcp/         MCP 서버
+tests/       회귀 테스트
+web/         웹 앱의 오프라인 안내 페이지
+documents/   요구사항(PRD), 기술 설계(TDD), 스크린샷
+```

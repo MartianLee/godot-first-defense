@@ -68,6 +68,9 @@ func units() -> Array:
 ## Reset meta state and load a new Main scene with waves stopped.
 func _fresh_game() -> void:
 	get_tree().paused = false
+	Engine.time_scale = 1.0
+	if node("AgentPlayer"):
+		node("AgentPlayer").active = false
 	for u in get_tree().get_nodes_in_group("Unit"):
 		u.free()
 	RelicManager._on_run_ended(0, 0, 0)
@@ -804,3 +807,172 @@ func test_3d_resolution_is_capped_on_dense_screens() -> void:
 	eq(map.render_scale_for(720.0), 1.0, "scale on a 720p window")
 	eq(map.render_scale_for(1080.0), 1.0, "scale on a 1080p window")
 	eq(map.render_scale_for(1440.0), 0.75, "scale on a phone with 1440 physical rows")
+
+
+func test_window_title_is_the_game_name() -> void:
+	eq(get_window().title, "First Defense", "window title")
+
+
+# ── AI player (MCP) ──────────────────────────────────────────────────────────
+
+func agent(command: String, args: Dictionary = {}) -> Dictionary:
+	return await node("AgentPlayer").execute(command, args)
+
+
+func agent_game() -> Dictionary:
+	var state := await agent("new_game")
+	node("ShopManager").current_gold = 100
+	return state
+
+
+func test_agent_sees_a_fresh_run() -> void:
+	var state := await agent_game()
+	eq(state.get("phase"), "preparation", "phase")
+	eq(state.get("wave"), 1, "wave")
+	eq(state.get("gold"), 25, "gold")
+	eq(state.get("shop", []).size(), 5, "shop slots")
+	eq(state.get("units", [0]).size(), 0, "units")
+	ok(state["map"]["enemy_path"].size() > 2, "path should be described")
+	ok(JSON.stringify(state).length() < 4000, "state should stay small")
+
+
+func test_agent_time_stands_still_between_commands() -> void:
+	await agent_game()
+	var left: float = node("WaveManager").timer.time_left
+	await frames(30)
+	eq(node("WaveManager").timer.time_left, left, "preparation time while the AI thinks")
+	var state := await agent("advance", {"seconds": 3})
+	ok(absf(state["preparation_seconds_left"] - (left - 3.0)) < 0.3, "3 s should pass, left: %s" % state["preparation_seconds_left"])
+
+
+func test_agent_buys_and_places_a_unit() -> void:
+	await agent_game()
+	var price: int = (await agent("state"))["shop"][1]["price"]
+	var state := await agent("buy_unit", {"slot": 1, "x": 3.0, "z": 4.5})
+	eq(state["gold"], 100 - price, "gold after buying")
+	eq(state["units"].size(), 1, "units on the map")
+	eq(Vector2(state["units"][0]["x"], state["units"][0]["z"]), Vector2(3.0, 4.5), "position")
+	eq(state["shop"][1]["sold"], true, "slot sold")
+	eq(units()[0].is_dragging, false, "unit is placed, not held")
+	eq(node("PlacementManager").is_placing, false, "placement mode")
+
+
+func test_agent_unit_on_a_taken_spot_goes_next_to_it() -> void:
+	await agent_game()
+	for i in 3: # three different units, so that they do not merge
+		node("ShopManager").shop_slots[i].unit_type = [UNIT.MOLE_SOLDIER, UNIT.ROCK_MONKEY, UNIT.POISON_FROG][i]
+	await agent("buy_unit", {"slot": 0, "x": 3.0, "z": 4.5})
+	await agent("buy_unit", {"slot": 1, "x": 3.0, "z": 4.5})   # taken
+	await agent("buy_unit", {"slot": 2, "x": 8.0, "z": 0.0})   # on the path
+	var placement := node("PlacementManager")
+	eq(units().size(), 3, "units on the map")
+	for u in units():
+		ok(placement._is_free_spot(u.global_position, u), "%s should stand on a free spot" % u.global_position)
+
+
+func test_agent_gets_reasons_for_impossible_moves() -> void:
+	await agent_game()
+	node("ShopManager").current_gold = 0
+	var impossible := {
+		"buy_unit": {"slot": 0, "x": 3, "z": 3}, "reroll": {}, "upgrade_cabin": {},
+		"sell_unit": {"unit_id": 99}, "move_unit": {"unit_id": 99, "x": 0, "z": 0},
+		"choose_relic": {"index": 0}, "fly": {},
+	}
+	for command: String in impossible:
+		var result := await agent(command, impossible[command])
+		ok(str(result.get("error", "")).length() > 10, "%s should explain why it fails: %s" % [command, result])
+	node("ShopManager").current_gold = 100
+	ok((await agent("buy_unit", {"slot": 9})).has("error"), "unknown slot")
+	ok((await agent("buy_unit", {"slot": 0, "x": 50, "z": 0})).has("error"), "outside the map")
+	eq(node("ShopManager").current_gold, 100, "gold after failed commands")
+
+
+func test_agent_moves_and_sells_a_unit() -> void:
+	await agent_game()
+	var id: int = (await agent("buy_unit", {"slot": 0, "x": 3.0, "z": 4.5}))["units"][0]["id"]
+	var state := await agent("move_unit", {"unit_id": id, "x": -4.5, "z": 3.0})
+	eq(Vector2(state["units"][0]["x"], state["units"][0]["z"]), Vector2(-4.5, 3.0), "new position")
+	var gold: int = state["gold"]
+	var value: int = state["units"][0]["sell_value"]
+	state = await agent("sell_unit", {"unit_id": id})
+	eq(state["gold"], gold + value, "gold after selling")
+	eq(state["units"].size(), 0, "units after selling")
+
+
+func test_agent_three_equal_units_merge() -> void:
+	await agent_game()
+	for slot: Dictionary in node("ShopManager").shop_slots:
+		slot.unit_type = UNIT.MOLE_SOLDIER
+	var state := {}
+	for i in 3:
+		state = await agent("buy_unit", {"slot": i, "x": -3.0 + 3.0 * i, "z": 4.5})
+	eq(state["units"].size(), 1, "units after the merge")
+	eq(state["units"][0]["stars"], 2, "stars after the merge")
+
+
+func test_agent_advance_stops_when_the_wave_is_cleared() -> void:
+	await agent_game()
+	await agent("start_wave")
+	eq((await agent("state"))["phase"], "wave", "phase after start")
+	node("WaveManager").enemies_to_spawn = 0
+	await agent("advance", {"seconds": 0.5})
+	for e in node("EnemyPath").get_children():
+		if e is Enemy:
+			e.take_damage(1000000.0)
+	var state := await agent("advance", {"seconds": 30})
+	eq(state["advanced"]["stopped_by"], "next_preparation", "reason to stop")
+	ok(state["advanced"]["seconds"] < 5.0, "should stop early, not after %s s" % state["advanced"]["seconds"])
+	eq(state["wave"], 2, "wave")
+
+
+func test_agent_chooses_a_relic() -> void:
+	await agent_game()
+	node("WaveManager").is_preparation = false
+	RelicManager.generate_offer()
+	var state := await agent("state")
+	eq(state["phase"], "choose_relic", "phase")
+	eq(state["relic_choices"].size(), 3, "choices")
+	ok((await agent("advance", {"seconds": 1})).has("error"), "time cannot pass before the choice")
+	state = await agent("choose_relic", {"index": 1})
+	eq(state["relics"].size(), 1, "relics owned")
+	eq(get_tree().paused, false, "game goes on")
+
+
+func test_agent_sees_the_end_of_the_run() -> void:
+	await agent_game()
+	await agent("start_wave")
+	node("Cabin").current_health = 1.0
+	GameEvents.base_damaged.emit(1)
+	var state := await agent("state")
+	eq(state["phase"], "game_over", "phase")
+	state = await agent("new_game")
+	eq(state["phase"], "preparation", "phase of the next run")
+
+
+func test_agent_game_keeps_running_in_the_background() -> void:
+	await agent_game()
+	node("HUD").notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	eq(get_tree().paused, false, "paused after losing focus")
+
+
+func test_agent_guide_covers_every_unit() -> void:
+	var guide := await agent("guide")
+	eq(guide.get("units", []).size(), Unit.UNIT_DATA.size(), "units in the guide")
+	for u: Dictionary in guide.get("units", []):
+		ok(str(u.get("ability", "")).length() > 5, "%s needs an ability text" % u.get("name"))
+
+
+func test_agent_screen_stays_clear_between_waves() -> void:
+	await agent_game()
+	var hud := node("HUD")
+	for i in 2:
+		await agent("start_wave")
+		await agent("advance", {"seconds": 1})
+		eq(hud.enemy_counter_pill.visible, true, "enemy counter in wave %d" % (i + 1))
+		node("WaveManager").enemies_to_spawn = 0
+		for e in node("EnemyPath").get_children():
+			if e is Enemy:
+				e.take_damage(1000000.0)
+		var state := await agent("advance", {"seconds": 30})
+		eq(state["phase"], "preparation", "phase")
+		eq(hud.intro_panel.visible, false, "the preparation panel would cover the map")

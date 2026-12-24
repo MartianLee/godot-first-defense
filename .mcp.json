@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "first-defense": {
+      "command": "node",
+      "args": ["mcp/server.mjs"]
+    }
+  }
+}

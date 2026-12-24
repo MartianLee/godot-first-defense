@@ -1,96 +1,106 @@
 # First Defense
 
-`First Defense` is a Godot 4.8-based 2.5D roguelike tower defense prototype.  
-It focuses on unit combinations, tag-based synergies, real-time placement, and meta progression (skill tree + relics).
+**A cozy forest tower defense: merge animal friends and keep the mushrooms away from the cabin.**
 
-Korean README: [`README.kr.md`](README.kr.md)
+[**▶ Play in the browser**](https://martianlee.github.io/godot-first-defense/) · [한국어](README.kr.md)
 
-## Key Features
+![Battle on the grassland](documents/screenshots/battle.jpg)
 
-- Run-based loop: Lobby -> Battle -> Result
-- 3-unit merge (star upgrade) + tag synergies (Nature/Guardian/Poison/Chain/Music/Beast)
-- Real-time placement/movement with shop reroll and base-level economy
-- Wave-type difficulty variation (Rush/Elite/Swarm/Boss)
-- Stage transition system (`MapManager`) and run-scoped relic system (`RelicManager`)
-- Between-run permanent progression (`SkillTree` autoload, `user://meta_progress.cfg`)
+| Boss wave in the volcanic lands | Lobby |
+| --- | --- |
+| ![Boss wave](documents/screenshots/boss.jpg) | ![Lobby](documents/screenshots/lobby.jpg) |
 
-## Gameplay Flow
+## The game
 
-1. Start in `Lobby.tscn` to review skill tree/progression and launch a run.
-2. In `Main.tscn`, alternate between preparation and combat waves.
-3. When the base is destroyed, collect essence in the result panel and return to the lobby.
+- **15 animal units, 6 kinds of mushrooms.** Every one has its own model and ability.
+- **Merge three of a kind** into a stronger one, up to 3 stars.
+- **Six synergies** (nature, guardian, poison, chain, music, beast) reward a mixed team.
+- **Waves with character**: rushes, swarms, tough elites and a boss every 10 waves.
+- **Relics** every 5 waves and a **new map** every 10.
+- **Permanent growth**: essence from each run buys skills in the lobby.
 
-## Architecture (Mermaid)
+## Install it on your phone
 
-```mermaid
-flowchart TD
-    Lobby[Lobby.tscn<br/>LobbyUI.gd] -->|Start Run| Main[Main.tscn]
-    Main -->|game_over / run_ended| Lobby
+The web version is an installable app. It opens full screen in landscape and also works offline.
 
-    subgraph Autoload
-      GE[GameEvents.gd<br/>Global Signal Bus]
-      ST[SkillTree.gd<br/>Meta Progression]
-      UM[UnitManager.gd<br/>Synergy + Combination]
-      RM[RelicManager.gd<br/>Run Relics]
-    end
+1. Open <https://martianlee.github.io/godot-first-defense/> on the phone.
+2. **iPhone (Safari)**: Share → *Add to Home Screen*. **Android (Chrome)**: ⋮ → *Install app* or *Add to Home screen*.
+3. Start it once from the new icon while online. After that it runs without a connection.
 
-    subgraph Main Scene Managers
-      WM[WaveManager.gd]
-      SM[ShopManager.gd]
-      PM[PlacementManager.gd]
-      MM[MapManager.gd]
-      HUD[HUD.gd]
-    end
+New versions install themselves the next time you are in the lobby.
 
-    WM --> Enemy[Enemy.tscn / Enemy.gd]
-    SM --> Unit[Unit.tscn / Unit.gd]
-    PM --> Unit
-    Unit --> Projectile[Projectile.tscn / Projectile.gd]
+## Let an AI play (MCP)
 
-    GE <--> WM
-    GE <--> SM
-    GE <--> PM
-    GE <--> MM
-    GE <--> HUD
-    ST --> WM
-    ST --> SM
-    ST --> Unit
-    RM --> WM
-    RM --> SM
-    RM --> Unit
-    UM --> Unit
-    Unit --> UM
-```
+[`mcp/server.mjs`](mcp/server.mjs) is an [MCP](https://modelcontextprotocol.io) server that lets an AI assistant play the real game while you watch. Game time stands still while the AI thinks.
 
-## Directory Overview
+You need [Node.js](https://nodejs.org) 18+ and [Godot](https://godotengine.org/download) 4.8+. There is nothing else to install.
 
-```text
-.
-├─ scenes/          # Main game scenes (Lobby, Main, Unit, Enemy, ...)
-├─ scripts/         # Core gameplay logic (GDScript)
-├─ assets/          # Icons, models, BGM, splash images
-├─ documents/       # PRD / TDD docs
-├─ ios/             # iOS export and Xcode project files
-├─ project.godot    # Godot project config
-└─ export_presets.cfg
-```
-
-## Getting Started
-
-1. Install Godot Engine `4.8`.
-2. Open the project via `project.godot`.
-3. Click `Run` in the editor.  
-   Default entry scene: `res://scenes/Lobby.tscn`
-
-## Tests
+**Claude Code**: open this folder and approve the `first-defense` server; [`.mcp.json`](.mcp.json) is already set up. To use it from any folder:
 
 ```bash
-godot --headless --fixed-fps 60 --path . res://tests/regression.tscn
+claude mcp add --scope user first-defense -- node /path/to/godot-first-defense/mcp/server.mjs
 ```
 
-Runs the regression suite against the real `Main.tscn` (exit code 1 on failure). Your save file is not touched.
+**Other MCP clients**:
 
-## Documents
+```json
+{
+  "mcpServers": {
+    "first-defense": {
+      "command": "node",
+      "args": ["/path/to/godot-first-defense/mcp/server.mjs"],
+      "env": { "GODOT": "/path/to/godot" }
+    }
+  }
+}
+```
 
-- Requirements: `documents/PRD.md`
-- Technical Design: `documents/TDD.md`
+`GODOT` is only needed when Godot is not found by itself. Then ask: *"Play First Defense and get as far as you can."*
+
+| Tool | What it does |
+| --- | --- |
+| `start_game` | New run in a window, or `headless` for full speed without a picture |
+| `get_guide`, `get_state` | Rules and unit abilities; everything about the current situation |
+| `buy_unit`, `move_unit`, `sell_unit` | Build the team |
+| `reroll_shop`, `upgrade_cabin` | Spend gold on better choices |
+| `start_wave`, `advance_time` | Let the game run; stops when there is something to decide |
+| `choose_relic` | Pick one of the offered relics |
+| `take_screenshot`, `stop_game` | See the game; close it |
+
+The AI has its own save file, so your records are not touched.
+
+## Development
+
+Open `project.godot` with Godot 4.8 and press *Run*. Pushing to `main` deploys the web version to GitHub Pages.
+
+```bash
+# Game logic, against the real main scene
+godot --headless --fixed-fps 60 --path . res://tests/regression.tscn
+
+# MCP server: starts the game and plays the first wave
+node --test mcp/server.test.mjs
+```
+
+```text
+scenes/      Lobby, main scene, units, enemies
+scripts/     Game logic
+  GameEvents, UnitManager, SkillTree, RelicManager   shared state and signals
+  WaveManager, ShopManager, PlacementManager, MapManager, HUD   one run of the game
+  CartoonMesh, UnitMeshBuilder, EnemyMeshBuilder     characters built in code
+  AgentPlayer                                        commands for the AI player
+mcp/         MCP server
+tests/       Regression tests
+web/         Offline page of the web app
+documents/   Requirements (PRD), technical design (TDD), screenshots
+```
+
+```mermaid
+flowchart LR
+    AI[AI assistant] <-->|MCP, stdio| Server[mcp/server.mjs]
+    Server <-->|local socket| Agent[AgentPlayer]
+    Agent --> Managers[Wave, Shop, Placement<br/>and Map managers]
+    Player[Player] --> HUD --> Managers
+    Managers <--> Events[GameEvents signals]
+    Managers --> Units --> Enemies
+    Events --> HUD
+```

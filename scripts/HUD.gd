@@ -1086,8 +1086,8 @@ func _layout_left_panels() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-			# 앱이 백그라운드로 갈 때 일시정지
-			if not get_tree().paused:
+			# 앱이 백그라운드로 갈 때 일시정지 (AI가 플레이할 때는 계속 진행)
+			if not get_tree().paused and not AgentPlayer.active:
 				get_tree().paused = true
 				_paused_by_focus_out = true
 			# BGM 일시정지 (fade 아닌 instant pause)

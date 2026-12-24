@@ -4,6 +4,8 @@ const FONT_KO: FontFile = preload("res://assets/fonts/NotoSansKR-Regular.ttf")
 const FONT_EMOJI: FontFile = preload("res://assets/fonts/NotoEmoji-Regular.ttf")
 
 func _ready() -> void:
+	# The project keeps its old name, which decides where save files live.
+	get_window().title = "First Defense"
 	_setup_global_fallback_fonts()
 
 func _setup_global_fallback_fonts() -> void:

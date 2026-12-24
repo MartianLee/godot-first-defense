@@ -24,6 +24,7 @@ GameEvents="*res://scripts/GameEvents.gd"
 UnitManager="*res://scripts/UnitManager.gd"
 SkillTree="*res://scripts/SkillTree.gd"
 RelicManager="*res://scripts/RelicManager.gd"
+AgentPlayer="*res://scripts/AgentPlayer.gd"
 
 [display]
 
