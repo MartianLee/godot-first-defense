@@ -13,6 +13,8 @@ enum UnitType {
 }
 enum Tag { NATURE, GUARDIAN, POISON, CHAIN, MUSIC, BEAST }
 
+const MAX_TURN: float = deg_to_rad(65.0)  # 카메라를 등지지 않는 최대 회전
+const FLYING_UNITS: Array = [UnitType.SEED_FAIRY, UnitType.THUNDER_MOTH]
 const BASE_SCALE: float = 1.5   # 기본 크기 배율 (터치/가시성 개선)
 
 # --- Unit Data (per-type base stats) ---
@@ -38,17 +40,13 @@ const UNIT_DATA: Dictionary = {
 
 
 # Real GLB models — add entries when 3D assets are ready
-const UNIT_MODELS: Dictionary = {
-	# UnitType.VINE_GOLEM: "res://assets/models/unit-vine-golem.glb",
-}
-
 # --- Exported ---
 @export var unit_type: UnitType = UnitType.VINE_GOLEM
 @export_range(1, 3) var stars: int = 1
 @export var projectile_scene: PackedScene
 
 @export_group("Model")
-@export var outline_scale: float = 1.06
+@export var outline_width: float = 0.07
 @export var outline_color: Color = Color(1.0, 0.88, 0.0)
 
 # --- Derived stats (set by setup_unit) ---
@@ -91,8 +89,10 @@ var had_guardian_synergy: bool = false
 @onready var selection_sprite: Sprite3D = $SelectionSprite
 @onready var detection_area: Area3D = $DetectionArea
 
-var _model_node: Node = null
-var _outline_nodes: Array[MeshInstance3D] = []
+var _model_node: Node3D = null
+var _anim_time: float = randf() * TAU  # random phase, so units do not breathe in step
+var _attack_anim: float = 0.0          # 1 at the moment of attack, falls to 0
+var _outline_node: MeshInstance3D = null
 
 
 func _ready() -> void:
@@ -172,49 +172,9 @@ func _update_detection_radius() -> void:
 # ── Model Loading ─────────────────────────────────────────────────────────────
 
 func _load_model() -> void:
-	if UNIT_MODELS.has(unit_type):
-		var path: String = UNIT_MODELS[unit_type]
-		if ResourceLoader.exists(path):
-			var inst := (load(path) as PackedScene).instantiate()
-			_model_node = inst
-			add_child(inst)
-			_fix_model_transparency(inst)
-			sprite.hide()
-			return
-	# Fall back to primitive mesh builder
-	var mesh_root := UnitMeshBuilder.build(int(unit_type))
-	_model_node = mesh_root
-	add_child(mesh_root)
+	_model_node = UnitMeshBuilder.build(unit_type)
+	add_child(_model_node)
 	sprite.hide()
-
-
-func _fix_model_transparency(root: Node) -> void:
-	var found: Array[MeshInstance3D] = []
-	_collect_meshes(root, found)
-	for mesh in found:
-		if not mesh.mesh:
-			continue
-		for i in range(mesh.mesh.get_surface_count()):
-			var mat: Material = mesh.get_surface_override_material(i)
-			if not mat:
-				mat = mesh.mesh.surface_get_material(i)
-			if not mat:
-				continue
-			mat = mat.duplicate()
-			mesh.set_surface_override_material(i, mat)
-			if mat is StandardMaterial3D:
-				var smat := mat as StandardMaterial3D
-				smat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-				var c: Color = smat.albedo_color
-				c.a = 1.0
-				smat.albedo_color = c
-
-
-func _collect_meshes(node: Node, result: Array[MeshInstance3D]) -> void:
-	if node is MeshInstance3D:
-		result.append(node as MeshInstance3D)
-	for child in node.get_children():
-		_collect_meshes(child, result)
 
 
 # ── Selection / Outline ───────────────────────────────────────────────────────
@@ -226,27 +186,27 @@ func set_selected(is_selected: bool) -> void:
 		selection_sprite.visible = is_selected
 
 
+## Yellow line around the whole figure. The body is drawn with stencil-writing
+## materials meanwhile, which keeps the line off its own face.
 func _set_outline(show: bool) -> void:
-	for node in _outline_nodes:
-		if is_instance_valid(node):
-			node.queue_free()
-	_outline_nodes.clear()
-	if not show or not _model_node:
+	if is_instance_valid(_outline_node):
+		if show:
+			return
+		var old_body := _outline_node.get_parent() as MeshInstance3D
+		for i in old_body.mesh.get_surface_count():
+			old_body.set_surface_override_material(i, null)
+		_outline_node.free()
 		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = outline_color
-	mat.cull_mode = BaseMaterial3D.CULL_FRONT
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-	var found: Array[MeshInstance3D] = []
-	_collect_meshes(_model_node, found)
-	for mesh in found:
-		var outline := MeshInstance3D.new()
-		outline.mesh = mesh.mesh
-		outline.scale = Vector3.ONE * outline_scale
-		outline.material_override = mat
-		mesh.add_child(outline)
-		_outline_nodes.append(outline)
+	if not show:
+		return
+	var body := _model_node.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	for i in body.mesh.get_surface_count():
+		body.set_surface_override_material(i, CartoonMesh.masked(body.mesh.surface_get_material(i)))
+	_outline_node = MeshInstance3D.new()
+	_outline_node.mesh = body.mesh
+	_outline_node.material_override = CartoonMesh.silhouette_material(outline_color, outline_width)
+	_outline_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(_outline_node)
 
 
 # ── Economy ───────────────────────────────────────────────────────────────────
@@ -360,11 +320,13 @@ func _physics_process(delta: float) -> void:
 
 
 func _spore_attack() -> void:
+	_play_attack()
 	for e in _enemies_near(global_position, get_area_radius()):
 		e.apply_poison(attack_damage * damage_multiplier * poison_damage_mult, 2.0)
 
 
 func _drum_beat_slow() -> void:
+	_play_attack()
 	# 드럼 비버: 6초마다 광역 반경 내 모든 적에게 AoE slow
 	for e in _enemies_near(global_position, get_area_radius()):
 		e.apply_slow(0.45, 2.5)
@@ -375,12 +337,37 @@ func _bomb_mega_blast() -> void:
 		e.take_damage(attack_damage * damage_multiplier * 3.0)
 
 
+# ── Animation ─────────────────────────────────────────────────────────────────
+
+func _process(delta: float) -> void:
+	_animate(delta)
+
+
+func _play_attack() -> void:
+	_attack_anim = 1.0
+
+
+## Idle breathing (or hovering), plus a quick lunge and squash on attack.
+func _animate(delta: float) -> void:
+	if not _model_node:
+		return
+	_anim_time += delta
+	_attack_anim = maxf(0.0, _attack_anim - delta * 5.0)
+	var lunge := sin(_attack_anim * PI)
+	var breath := sin(_anim_time * 3.0) * 0.025
+	var hover := 0.12 + sin(_anim_time * 4.0) * 0.05 if unit_type in FLYING_UNITS else 0.0
+	_model_node.position = Vector3(0, hover, lunge * 0.18)
+	_model_node.scale = Vector3(1.0 - breath + lunge * 0.08, 1.0 + breath - lunge * 0.1, 1.0 - breath + lunge * 0.08)
+	_model_node.rotation.z = sin(_anim_time * 12.0) * 0.12 if is_dragging else 0.0
+
+
 func _face_target(delta: float) -> void:
 	var dir := target.global_position - global_position
 	dir.y = 0.0
 	if dir.length_squared() < 0.001:
 		return
-	var target_angle := atan2(dir.x, dir.z)
+	# Turn only sideways for enemies behind the unit, so the player still sees its face
+	var target_angle := clampf(atan2(dir.x, dir.z), -MAX_TURN, MAX_TURN)
 	rotation.y = lerp_angle(rotation.y, target_angle, delta * 10.0)
 
 
@@ -408,6 +395,7 @@ func perform_attack() -> void:
 
 	var final_damage := attack_damage * damage_multiplier
 	attack_count += 1
+	_play_attack()
 
 	# GUARDIAN 시너지: +30% 공격력 (수호 태그 유닛만)
 	if had_guardian_synergy and Tag.GUARDIAN in tags:

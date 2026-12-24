@@ -661,3 +661,90 @@ func test_units_leave_the_new_path_on_stage_change() -> void:
 		ok(_path_distance(u.global_position) >= 1.19, "unit still on path at %s" % u.global_position)
 		for other: Unit in units():
 			ok(u == other or u.global_position.distance_to(other.global_position) > 1.0, "units stacked at %s" % u.global_position)
+
+
+# ── Unit models ──────────────────────────────────────────────────────────────
+
+func test_every_unit_model_is_one_mesh_standing_on_the_ground() -> void:
+	for type: int in Unit.UNIT_DATA:
+		var model := UnitMeshBuilder.build(type)
+		var unit_name: String = Unit.UNIT_DATA[type]["name"]
+		eq(model.get_child_count(), 1, "%s mesh count" % unit_name)
+		var box: AABB = (model.get_child(0) as MeshInstance3D).mesh.get_aabb()
+		ok(absf(box.position.y) < 0.03, "%s feet are at %.2f" % [unit_name, box.position.y])
+		ok(box.size.y > 0.7 and box.size.y < 1.6, "%s height is %.2f" % [unit_name, box.size.y])
+		ok(maxf(box.size.x, box.size.z) < 1.7, "%s footprint is %s" % [unit_name, box.size])
+		model.free()
+
+
+func test_units_of_one_type_share_their_mesh() -> void:
+	var a := UnitMeshBuilder.build(UNIT.VINE_GOLEM)
+	var b := UnitMeshBuilder.build(UNIT.VINE_GOLEM)
+	eq((a.get_child(0) as MeshInstance3D).mesh, (b.get_child(0) as MeshInstance3D).mesh, "mesh")
+	a.free()
+	b.free()
+
+
+func test_a_unit_keeps_its_face_visible_when_the_enemy_is_behind_it() -> void:
+	var u := spawn_unit(UNIT.LIGHTNING_SQUIRREL, 1, Vector3(3, 0, 3))
+	var enemy := Node3D.new()
+	add_child(enemy)
+	enemy.global_position = Vector3(3.5, 0, -5)
+	u.target = enemy
+	for i in 60:
+		u._face_target(0.05)
+	ok(u.global_basis.z.z > 0.2, "unit faces %s, away from the camera" % u.global_basis.z)
+	ok(u.global_basis.z.x > 0.5, "unit does not turn to the enemy's side: %s" % u.global_basis.z)
+	enemy.queue_free()
+
+
+func test_attack_animation_settles_back_to_rest() -> void:
+	var u := spawn_unit(UNIT.VINE_GOLEM, 1, Vector3(3, 0, 3))
+	u.set_process(false)
+	u._play_attack()
+	u._animate(0.1)
+	ok(u._model_node.position.z > 0.05, "no lunge: %s" % u._model_node.position)
+	u._animate(1.0)
+	ok(absf(u._model_node.position.z) < 0.001, "model stays off its spot: %s" % u._model_node.position)
+
+
+# ── Enemy models ─────────────────────────────────────────────────────────────
+
+func test_every_enemy_model_is_one_mesh_standing_on_the_ground() -> void:
+	for variant: String in Enemy.EnemyVariant:
+		var model := EnemyMeshBuilder.build(Enemy.EnemyVariant[variant])
+		eq(model.get_child_count(), 1, "%s mesh count" % variant)
+		var box: AABB = (model.get_child(0) as MeshInstance3D).mesh.get_aabb()
+		ok(absf(box.position.y) < 0.03, "%s feet are at %.2f" % [variant, box.position.y])
+		ok(box.size.y > 0.7 and box.size.y < 1.9, "%s height is %.2f" % [variant, box.size.y])
+		model.free()
+	var e := spawn_enemy(3.0)
+	await frames(3)
+	ok(absf(e.model.global_position.y - e.global_position.y) < 0.1, "model floats at %.2f" % e.model.global_position.y)
+
+
+func test_slow_tint_affects_only_that_enemy_and_wears_off() -> void:
+	var slowed := spawn_enemy(3.0)
+	var other := spawn_enemy(6.0)
+	await frames(3)
+	slowed.apply_slow(0.5, 0.2)
+	ok(enemy_color(slowed) != Color.WHITE, "slowed enemy is not tinted")
+	eq(enemy_color(other), Color.WHITE, "colour of the other enemy")
+	await get_tree().create_timer(0.4).timeout
+	eq(enemy_color(slowed), Color.WHITE, "colour after the slow ended")
+
+
+func test_enemies_never_turn_their_back_to_the_camera() -> void:
+	var length: float = (node("EnemyPath") as Path3D).curve.get_baked_length()
+	var e := spawn_enemy(0.0)
+	await frames(3)
+	for i in 20:
+		e.progress = length * i / 20.0
+		for k in 30:
+			e._animate(0.05)
+		ok(e.model.global_basis.z.z > 0.0, "at %d%% of the path the face points to %s" % [i * 5, e.model.global_basis.z])
+
+
+func enemy_color(e: Enemy) -> Color:
+	var mesh := e.model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	return (mesh.get_active_material(0) as StandardMaterial3D).albedo_color

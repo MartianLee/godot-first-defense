@@ -166,8 +166,14 @@ func _update_light(color: Color, energy: float) -> void:
 	var light: DirectionalLight3D = get_tree().root.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
 	if not light:
 		return
+	# The web build uses the Compatibility renderer, which draws the same lights
+	# much brighter. This factor was measured to match the ground colours.
+	var renderer_scale := 0.6 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0
 	light.light_color  = color
-	light.light_energy = energy
+	light.light_energy = energy * renderer_scale
+	var world: WorldEnvironment = get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	if world:
+		world.environment.background_energy_multiplier = renderer_scale
 
 func _rebuild_decorations(tree_count: int, rock_count: int, path_points: Array) -> void:
 	var decorations: Node3D = get_tree().root.find_child("Decorations", true, false) as Node3D

@@ -1,7 +1,6 @@
-[gd_scene load_steps=7 format=3 uid="uid://bfh5s00uew4fb"]
+[gd_scene load_steps=6 format=3 uid="uid://bfh5s00uew4fb"]
 
 [ext_resource type="Script" path="res://scripts/Enemy.gd" id="1_script"]
-[ext_resource type="PackedScene" uid="uid://b0ugd1qwa0n5k" path="res://assets/models/enemy1.glb" id="2_model"]
 [ext_resource type="PackedScene" uid="uid://b8348pu2fayyr" path="res://scenes/HitEffect.tscn" id="3_hit_scene"]
 [ext_resource type="PackedScene" uid="uid://c12v1e2w3x4y58" path="res://scenes/HealthBar.tscn" id="4_health_bar"]
 
@@ -26,8 +25,7 @@ collision_mask = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 shape = SubResource("CapsuleShape3D_1")
 
-[node name="Model" parent="CharacterBody3D" instance=ExtResource("2_model")]
-transform = Transform3D(-1, 0, -8.74228e-08, 0, 1, 0, 8.74228e-08, 0, -1, 0, 0, 0)
+[node name="Model" type="Node3D" parent="CharacterBody3D"]
 
 [node name="HealthBarViewport" parent="CharacterBody3D" instance=ExtResource("4_health_bar")]
 

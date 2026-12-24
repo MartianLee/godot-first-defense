@@ -1,189 +1,171 @@
 class_name EnemyMeshBuilder
-# Builds procedural 3D mushroom meshes for each Enemy variant.
-# Variant ints match Enemy.EnemyVariant enum:
-#   0=NORMAL  1=RUNNER  2=ARMORED  3=HEALER  4=SPLITTER  5=BOSS
-#
-# Mushroom anatomy (in model-space, model_y_offset=0.5 raises the whole container):
-#   Legs   → two short cylinders at the bottom  (y ≈ 0.0 – 0.22)
-#   Stem   → a thicker cylinder connecting legs to cap  (y ≈ 0.18 – 0.42)
-#   Cap    → wide flat CylinderMesh (mushroom "갓")  (y ≈ 0.38 – 0.66)
-#   Eyes   → two small spheres at the front rim of the cap
-#
-# CylinderMesh defaults: top_radius=0.5, bottom_radius=0.5, height=2.0
-#   → world radius  = 0.5 × scale.x
-#   → world half-h  = 1.0 × scale.y   (since half of height=2 is 1)
-#   → so bottom = pos.y − scale.y,  top = pos.y + scale.y
-#
-# SphereMesh default radius=0.5
-#   → world radius  = 0.5 × scale.x
+extends CartoonMesh
+## The mushroom of each Enemy variant: a pale body with a face, under a big cap.
+## Meshes are cached, so all enemies of a variant share one mesh.
+
+const STEM := Color("f3dcb9")
+const CAP_ROUNDNESS := 0.6
+const CAP_TAPER := 0.42
+
+static var _meshes: Dictionary = {}   # Enemy.EnemyVariant -> ArrayMesh
 
 
 static func build(variant: int) -> Node3D:
-	var root := Node3D.new()
+	if not _meshes.has(variant):
+		_meshes[variant] = EnemyMeshBuilder.new()._create_mesh(variant)
+	return instance(_meshes[variant])
+
+
+func _create_mesh(variant: int) -> ArrayMesh:
 	match variant:
-		0: _build_normal(root)
-		1: _build_runner(root)
-		2: _build_armored(root)
-		3: _build_healer(root)
-		4: _build_splitter(root)
-		5: _build_boss(root)
-		_: _build_normal(root)
-	return root
+		Enemy.EnemyVariant.RUNNER: _runner()
+		Enemy.EnemyVariant.ARMORED: _armored()
+		Enemy.EnemyVariant.HEALER: _healer()
+		Enemy.EnemyVariant.SPLITTER: _splitter()
+		Enemy.EnemyVariant.BOSS: _boss()
+		_: _normal()
+	return finish(0.0)
 
 
-# ── NORMAL 졸병 ─────────────────────────────────────────────────────────────
-# 둥글고 통통한 보라색 버섯. 갓 위에 연한 노란 점무늬. 눈 두 개.
-static func _build_normal(r: Node3D) -> void:
-	# 다리 (두 개, 약간 앞으로 기운 느낌)
-	_cyl(r, Vector3(-0.18, 0.11,  0.04), Vector3(0.15, 0.11, 0.15), Color(0.74, 0.72, 0.68))
-	_cyl(r, Vector3( 0.18, 0.11,  0.04), Vector3(0.15, 0.11, 0.15), Color(0.74, 0.72, 0.68))
-	# 줄기
-	_cyl(r, Vector3(0, 0.30, 0), Vector3(0.28, 0.12, 0.28), Color(0.78, 0.76, 0.74))
-	# 버섯 갓 (넓고 납작한 디스크)
-	_cyl(r, Vector3(0, 0.52, 0), Vector3(0.92, 0.14, 0.92), Color(0.36, 0.20, 0.44))
-	# 갓 위 점무늬
-	_sph(r, Vector3(-0.22, 0.62,  0.14), Vector3(0.08, 0.04, 0.08), Color(0.94, 0.90, 0.58))
-	_sph(r, Vector3( 0.16, 0.62, -0.20), Vector3(0.07, 0.04, 0.07), Color(0.94, 0.90, 0.58))
-	_sph(r, Vector3( 0.28, 0.62,  0.10), Vector3(0.05, 0.03, 0.05), Color(0.94, 0.90, 0.58))
-	# 눈 (갓 앞면 테두리)
-	_sph(r, Vector3(-0.17, 0.52,  0.44), Vector3(0.08, 0.08, 0.08), Color(0.06, 0.04, 0.08))
-	_sph(r, Vector3( 0.17, 0.52,  0.44), Vector3(0.08, 0.08, 0.08), Color(0.06, 0.04, 0.08))
+# ── Variants ─────────────────────────────────────────────────────────────────
+
+## Plain purple mushroom.
+func _normal() -> void:
+	var spot := Color("d9b8f0")
+	_stem(1.0, STEM)
+	_cap(Vector3(0, 0.78, -0.02), Vector3(1.02, 0.46, 0.98), Color("8a4fb0"))
+	_spots(Vector3(0, 0.78, -0.02), Vector3(1.02, 0.46, 0.98), spot, [[-28, 25, 0.2], [30, 40, 0.15], [5, 68, 0.17], [70, 20, 0.15], [-78, 38, 0.16], [180, 30, 0.2]])
+	eyes(0.12, 0.42, 0.25, 0.085)
+	mark(Vector3(0, 0.33, 0.265), Vector3(0.09, 0.035, 0.03), INK)
 
 
-# ── RUNNER 뛰는 버섯 ────────────────────────────────────────────────────────
-# 황금색 갓, 길고 가는 다리. 날렵하고 빠른 인상.
-static func _build_runner(r: Node3D) -> void:
-	# 길고 가는 다리 (빠른 느낌)
-	_cyl(r, Vector3(-0.14, 0.15,  0.02), Vector3(0.11, 0.15, 0.11), Color(0.82, 0.80, 0.76))
-	_cyl(r, Vector3( 0.14, 0.15,  0.02), Vector3(0.11, 0.15, 0.11), Color(0.82, 0.80, 0.76))
-	# 줄기 (가늘고 길게)
-	_cyl(r, Vector3(0, 0.36, 0), Vector3(0.20, 0.14, 0.20), Color(0.86, 0.84, 0.80))
-	# 버섯 갓 (좁고 얇음 — 빠르게 보이기 위해)
-	_cyl(r, Vector3(0, 0.52, 0), Vector3(0.70, 0.12, 0.70), Color(0.94, 0.82, 0.06))
-	# 갓 테두리 (속도감 — 약간 더 넓은 링)
-	_cyl(r, Vector3(0, 0.44, 0), Vector3(0.76, 0.05, 0.76), Color(0.80, 0.68, 0.04))
-	# 눈 (가늘고 날카롭게)
-	_sph(r, Vector3(-0.14, 0.52,  0.34), Vector3(0.07, 0.06, 0.07), Color(0.06, 0.04, 0.08))
-	_sph(r, Vector3( 0.14, 0.52,  0.34), Vector3(0.07, 0.06, 0.07), Color(0.06, 0.04, 0.08))
-	# 속도 줄기 (뒤로 흐르는 느낌, 납작한 박스)
-	_box(r, Vector3(0, 0.36, -0.22), Vector3(0.06, 0.05, 0.30), Color(0.96, 0.88, 0.28))
-	_box(r, Vector3(0, 0.28, -0.18), Vector3(0.04, 0.04, 0.22), Color(0.98, 0.92, 0.40))
+## Slim, with long legs, red shoes and a headband streaming behind.
+func _runner() -> void:
+	var shoe := Color("d8443a")
+	limb(Vector3(0.12, 0.34, 0), Vector3(0.17, 0.1, 0.14), 0.11, STEM)
+	limb(Vector3(-0.12, 0.34, 0), Vector3(-0.17, 0.14, -0.14), 0.11, STEM)
+	ball(Vector3(0.17, 0.07, 0.2), Vector3(0.2, 0.14, 0.32), shoe)
+	ball(Vector3(-0.17, 0.11, -0.08), Vector3(0.2, 0.14, 0.32), shoe, Vector3(35, 0, 0))
+	drum(Vector3(0, 0.5, 0), Vector3(0.44, 0.46, 0.42), STEM)
+	ball(Vector3(0.27, 0.48, -0.06), Vector3(0.13, 0.26, 0.14), STEM, Vector3(40, 0, 20))
+	ball(Vector3(-0.27, 0.48, 0.1), Vector3(0.13, 0.26, 0.14), STEM, Vector3(-40, 0, -20))
+	drum(Vector3(0, 0.68, 0), Vector3(0.5, 0.09, 0.48), shoe)
+	leaf_shape(Vector3(0.12, 0.66, -0.4), Vector3(0.12, 0.06, 0.4), shoe, Vector3(-12, -14, 0))
+	leaf_shape(Vector3(-0.06, 0.6, -0.42), Vector3(0.12, 0.06, 0.4), shoe, Vector3(14, 10, 0))
+	_cap(Vector3(0, 0.95, -0.05), Vector3(0.78, 0.5, 0.78), Color("f59b2d"), Vector3(-6, 0, 0))
+	_spots(Vector3(0, 0.95, -0.05), Vector3(0.78, 0.5, 0.78), Color("ffe08a"), [[-30, 25, 0.15], [35, 38, 0.13], [0, 66, 0.14], [90, 25, 0.13], [-95, 30, 0.13]])
+	eyes(0.1, 0.54, 0.205, 0.08)
+	_brows(0.11, 0.625, 0.215, 0.12)
 
 
-# ── ARMORED 철갑 버섯 ────────────────────────────────────────────────────────
-# 회색 철갑. 크고 무거운 갓에 세 개의 가시. 빨간 눈.
-static func _build_armored(r: Node3D) -> void:
-	# 굵은 다리 (묵직한 느낌)
-	_cyl(r, Vector3(-0.20, 0.12,  0.02), Vector3(0.17, 0.12, 0.17), Color(0.58, 0.60, 0.64))
-	_cyl(r, Vector3( 0.20, 0.12,  0.02), Vector3(0.17, 0.12, 0.17), Color(0.58, 0.60, 0.64))
-	# 두꺼운 줄기
-	_cyl(r, Vector3(0, 0.32, 0), Vector3(0.32, 0.14, 0.32), Color(0.62, 0.64, 0.68))
-	# 버섯 갓 (크고 두꺼운 철갑)
-	_cyl(r, Vector3(0, 0.54, 0), Vector3(1.06, 0.18, 1.06), Color(0.50, 0.52, 0.58))
-	# 갓 테두리 링 (더 어두운 색으로 장갑 티)
-	_cyl(r, Vector3(0, 0.39, 0), Vector3(1.12, 0.07, 1.12), Color(0.38, 0.40, 0.46))
-	# 세 가시 (뿔)
-	_cone(r, Vector3(-0.34, 0.90, 0),    Vector3(0.11, 0.34, 0.11), Color(0.32, 0.34, 0.40))
-	_cone(r, Vector3( 0.34, 0.90, 0),    Vector3(0.11, 0.34, 0.11), Color(0.32, 0.34, 0.40))
-	_cone(r, Vector3(0,    0.86, 0.26),  Vector3(0.10, 0.28, 0.10), Color(0.32, 0.34, 0.40))
-	# 빨간 눈 (위협적인 느낌)
-	_sph(r, Vector3(-0.16, 0.52,  0.50), Vector3(0.09, 0.09, 0.09), Color(0.82, 0.10, 0.08))
-	_sph(r, Vector3( 0.16, 0.52,  0.50), Vector3(0.09, 0.09, 0.09), Color(0.82, 0.10, 0.08))
+## Steel helmet with rivets and horns, and a breastplate.
+func _armored() -> void:
+	var cap_pos := Vector3(0, 0.8, -0.02)
+	var cap_size := Vector3(1.12, 0.52, 1.06)
+	_stem(1.12, STEM)
+	drum(Vector3(0, 0.24, 0.0), Vector3(0.68, 0.24, 0.64), STEEL_DARK)
+	mark(Vector3(0, 0.25, 0.32), Vector3(0.16, 0.14, 0.06), GOLD)
+	_cap(cap_pos, cap_size, STEEL)
+	drum(Vector3(0, 0.63, -0.02), Vector3(1.18, 0.11, 1.12), STEEL_DARK)
+	cube(Vector3(0, 0.93, 0.12), Vector3(0.12, 0.42, 0.5), STEEL_DARK, Vector3(-38, 0, 0))
+	for a in range(-75, 76, 30):
+		mark(Vector3(sin(deg_to_rad(a)) * 0.585, 0.64, cos(deg_to_rad(a)) * 0.555 - 0.02), Vector3(0.09, 0.07, 0.09), Color("e6ecf2"))
+	stick(Vector3(0.44, 0.84, 0), Vector3(0.68, 1.2, 0.04), 0.2, WHITE)
+	stick(Vector3(-0.44, 0.84, 0), Vector3(-0.68, 1.2, 0.04), 0.2, WHITE)
+	eyes(0.14, 0.44, 0.285, 0.09)
+	_brows(0.15, 0.535, 0.3, 0.15)
 
 
-# ── HEALER 치유 버섯 ─────────────────────────────────────────────────────────
-# 밝은 초록색. 갓 위에 흰 십자 문양. 온화한 인상.
-static func _build_healer(r: Node3D) -> void:
-	# 다리
-	_cyl(r, Vector3(-0.16, 0.11,  0.02), Vector3(0.13, 0.11, 0.13), Color(0.72, 0.84, 0.70))
-	_cyl(r, Vector3( 0.16, 0.11,  0.02), Vector3(0.13, 0.11, 0.13), Color(0.72, 0.84, 0.70))
-	# 줄기
-	_cyl(r, Vector3(0, 0.30, 0), Vector3(0.26, 0.12, 0.26), Color(0.76, 0.88, 0.74))
-	# 버섯 갓 (밝은 초록)
-	_cyl(r, Vector3(0, 0.50, 0), Vector3(0.88, 0.14, 0.88), Color(0.22, 0.72, 0.30))
-	# 갓 위 돔 (살짝 솟은 형태)
-	_sph(r, Vector3(0, 0.58, 0), Vector3(0.62, 0.16, 0.62), Color(0.28, 0.78, 0.36))
-	# 흰 십자 (갓 위에 — 쿼터뷰에서 잘 보임)
-	_box(r, Vector3(0, 0.68,  0), Vector3(0.08, 0.28, 0.08), Color(0.95, 0.98, 0.95))
-	_box(r, Vector3(0, 0.68,  0), Vector3(0.28, 0.08, 0.08), Color(0.95, 0.98, 0.95))
-	# 눈 (온화한 검은 눈)
-	_sph(r, Vector3(-0.15, 0.50,  0.42), Vector3(0.08, 0.08, 0.08), Color(0.06, 0.04, 0.08))
-	_sph(r, Vector3( 0.15, 0.50,  0.42), Vector3(0.08, 0.08, 0.08), Color(0.06, 0.04, 0.08))
+## White cap with a green cross, rosy cheeks and a glowing halo of spores.
+func _healer() -> void:
+	var green := Color("37b06a")
+	_stem(0.96, STEM)
+	_cap(Vector3(0, 0.77, -0.02), Vector3(0.98, 0.48, 0.94), Color("f4f7ee"))
+	drum(Vector3(0, 0.6, -0.02), Vector3(1.02, 0.08, 0.98), green)
+	_cube_mark(Vector3(0, 0.95, 0.17), Vector3(0.13, 0.05, 0.4), green, Vector3(42, 0, 0))
+	_cube_mark(Vector3(0, 0.95, 0.17), Vector3(0.4, 0.05, 0.13), green, Vector3(42, 0, 0))
+	for p: Vector3 in [Vector3(0.52, 1.0, 0.1), Vector3(-0.54, 0.94, 0.05), Vector3(0.28, 1.2, -0.12)]:
+		ball(p, Vector3(0.11, 0.11, 0.11), Color("8ff0a8"))
+	eyes(0.12, 0.41, 0.24, 0.085)
+	mark2(Vector3(0.18, 0.34, 0.215), Vector3(0.1, 0.06, 0.05), BLUSH)
+	mark(Vector3(0, 0.33, 0.255), Vector3(0.08, 0.03, 0.03), INK)
 
 
-# ── SPLITTER 분열 버섯 ────────────────────────────────────────────────────────
-# 분홍/자홍색. 갓 위에 두 개의 봉오리(미래의 분열체 암시). 균열선 표시.
-static func _build_splitter(r: Node3D) -> void:
-	# 다리
-	_cyl(r, Vector3(-0.16, 0.11,  0.02), Vector3(0.13, 0.11, 0.13), Color(0.82, 0.72, 0.78))
-	_cyl(r, Vector3( 0.16, 0.11,  0.02), Vector3(0.13, 0.11, 0.13), Color(0.82, 0.72, 0.78))
-	# 줄기
-	_cyl(r, Vector3(0, 0.30, 0), Vector3(0.26, 0.12, 0.26), Color(0.86, 0.76, 0.82))
-	# 메인 버섯 갓 (분홍)
-	_cyl(r, Vector3(0, 0.50, 0), Vector3(0.88, 0.14, 0.88), Color(0.90, 0.38, 0.70))
-	# 균열선 (갓 위에 어두운 세로 선 — 쪼개질 것임을 암시)
-	_box(r, Vector3(0, 0.62, 0), Vector3(0.05, 0.10, 0.92), Color(0.28, 0.08, 0.20))
-	# 두 개의 봉오리 (분열체 예고)
-	_cyl(r, Vector3(-0.30, 0.70, 0), Vector3(0.30, 0.10, 0.30), Color(0.82, 0.30, 0.62))
-	_cyl(r, Vector3( 0.30, 0.70, 0), Vector3(0.30, 0.10, 0.30), Color(0.82, 0.30, 0.62))
-	# 눈
-	_sph(r, Vector3(-0.15, 0.50,  0.42), Vector3(0.08, 0.08, 0.08), Color(0.06, 0.04, 0.08))
-	_sph(r, Vector3( 0.15, 0.50,  0.42), Vector3(0.08, 0.08, 0.08), Color(0.06, 0.04, 0.08))
+## Two heads growing apart from one body.
+func _splitter() -> void:
+	var pink := Color("e0559a")
+	var spot := Color("ffd0e4")
+	drum2(Vector3(0.18, 0.09, 0.03), Vector3(0.2, 0.18, 0.24), STEM)
+	drum(Vector3(0, 0.24, 0), Vector3(0.66, 0.28, 0.46), STEM)
+	for side: float in [-1.0, 1.0]:
+		var cap_pos := Vector3(0.31 * side, 0.8, -0.02)
+		var cap_size := Vector3(0.68, 0.42, 0.72)
+		drum(Vector3(0.22 * side, 0.44, 0), Vector3(0.38, 0.44, 0.4), STEM, Vector3(0, 0, -14 * side))
+		_cap(cap_pos, cap_size, pink, Vector3(0, 0, -12 * side))
+		_spots(cap_pos, cap_size, spot, [[-25 * side, 25, 0.13], [40 * side, 38, 0.12], [0, 66, 0.12], [100 * side, 28, 0.13]])
+		for x: float in [-0.075, 0.075]:
+			mark(Vector3(0.23 * side + x, 0.47, 0.205), Vector3(0.08, 0.1, 0.06), INK)
+			mark(Vector3(0.23 * side + x + 0.014, 0.5, 0.235), Vector3(0.032, 0.032, 0.032), WHITE)
+	# Jagged seam between them
+	for i in 3:
+		_cube_mark(Vector3(0.02 if i % 2 else -0.02, 0.17 + i * 0.075, 0.235), Vector3(0.035, 0.1, 0.03), Color("9a2f66"), Vector3(0, 0, 35 if i % 2 else -35))
 
 
-# ── BOSS 대장 버섯 ────────────────────────────────────────────────────────────
-# 전체적으로 크고 위압감 있음. 짙은 붉은색. 크고 굵은 가시 3개. 빛나는 눈.
-static func _build_boss(r: Node3D) -> void:
-	# 굵고 무거운 다리
-	_cyl(r, Vector3(-0.24, 0.15,  0.02), Vector3(0.21, 0.15, 0.21), Color(0.22, 0.08, 0.06))
-	_cyl(r, Vector3( 0.24, 0.15,  0.02), Vector3(0.21, 0.15, 0.21), Color(0.22, 0.08, 0.06))
-	# 두꺼운 줄기
-	_cyl(r, Vector3(0, 0.40, 0), Vector3(0.40, 0.16, 0.40), Color(0.28, 0.10, 0.08))
-	# 거대한 버섯 갓
-	_cyl(r, Vector3(0, 0.66, 0), Vector3(1.34, 0.20, 1.34), Color(0.54, 0.06, 0.06))
-	# 갓 위 돔 (풍성한 느낌)
-	_sph(r, Vector3(0, 0.78, 0), Vector3(0.98, 0.24, 0.98), Color(0.60, 0.08, 0.08))
-	# 세 개의 굵은 가시
-	_cone(r, Vector3(-0.46, 1.10, 0),    Vector3(0.15, 0.46, 0.15), Color(0.30, 0.06, 0.06))
-	_cone(r, Vector3( 0.46, 1.10, 0),    Vector3(0.15, 0.46, 0.15), Color(0.30, 0.06, 0.06))
-	_cone(r, Vector3(0,    1.06, 0.34),  Vector3(0.13, 0.38, 0.13), Color(0.30, 0.06, 0.06))
-	# 빨간 눈 (크고 위협적)
-	_sph(r, Vector3(-0.24, 0.64,  0.62), Vector3(0.12, 0.12, 0.12), Color(0.88, 0.10, 0.08))
-	_sph(r, Vector3( 0.24, 0.64,  0.62), Vector3(0.12, 0.12, 0.12), Color(0.88, 0.10, 0.08))
-	# 황금색 동공 (눈 앞에 작게)
-	_sph(r, Vector3(-0.24, 0.64,  0.68), Vector3(0.06, 0.06, 0.06), Color(1.00, 0.62, 0.08))
-	_sph(r, Vector3( 0.24, 0.64,  0.68), Vector3(0.06, 0.06, 0.06), Color(1.00, 0.62, 0.08))
-	# 눈썹 (위협적인 V자)
-	_box(r, Vector3(-0.24, 0.76, 0.58), Vector3(0.20, 0.07, 0.07), Color(0.18, 0.06, 0.04))
-	_box(r, Vector3( 0.24, 0.76, 0.58), Vector3(0.20, 0.07, 0.07), Color(0.18, 0.06, 0.04))
+## Huge crimson mushroom with horns, a gold crown and fangs.
+func _boss() -> void:
+	var skin := Color("e2b48c")
+	var cap_pos := Vector3(0, 1.12, -0.03)
+	var cap_size := Vector3(1.56, 0.72, 1.46)
+	_stem(1.62, skin)
+	_cap(cap_pos, cap_size, Color("b3262e"))
+	drum(Vector3(0, 0.88, -0.03), Vector3(1.6, 0.09, 1.5), Color("7c1820"))
+	_spots(cap_pos, cap_size, Color("ffb28a"), [[-32, 24, 0.24], [30, 30, 0.2], [68, 22, 0.2], [-72, 34, 0.22], [180, 30, 0.24]])
+	stick(Vector3(0.6, 1.16, 0), Vector3(0.86, 1.62, 0.1), 0.26, WHITE)
+	stick(Vector3(-0.6, 1.16, 0), Vector3(-0.86, 1.62, 0.1), 0.26, WHITE)
+	# Crown
+	drum(Vector3(0, 1.5, 0), Vector3(0.52, 0.16, 0.5), GOLD)
+	for i in 5:
+		var a := TAU * i / 5.0
+		spike(Vector3(sin(a) * 0.21, 1.64, cos(a) * 0.2), Vector3(0.16, 0.26, 0.12), GOLD, Vector3(0, rad_to_deg(a), 0))
+	mark(Vector3(0, 1.51, 0.25), Vector3(0.12, 0.11, 0.06), Color("4ac0e8"))
+	# Glaring face
+	mark2(Vector3(0.2, 0.68, 0.385), Vector3(0.23, 0.22, 0.12), Color("ffd84a"))
+	mark2(Vector3(0.18, 0.67, 0.44), Vector3(0.1, 0.14, 0.05), INK)
+	_brows(0.21, 0.8, 0.41, 0.3)
+	mark(Vector3(0, 0.49, 0.415), Vector3(0.36, 0.09, 0.05), INK)
+	for x: float in [-0.12, 0.12]:
+		_blob(Vector3(x, 0.48, 0.44), Vector3(0.08, 0.13, 0.05), WHITE, Vector3(180, 0, 0), 0.6, 1.0, 0.06, _marks)
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
+# ── Parts ────────────────────────────────────────────────────────────────────
 
-static func _mat(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-	return m
+## Chubby body with stubby legs and arms.
+func _stem(s: float, color: Color) -> void:
+	drum2(Vector3(0.14, 0.09, 0.03) * s, Vector3(0.21, 0.18, 0.24) * s, color)
+	drum(Vector3(0, 0.36, 0) * s, Vector3(0.56, 0.54, 0.5) * s, color, Vector3.ZERO, 0.88)
+	ball2(Vector3(0.3, 0.32, 0.07) * s, Vector3(0.14, 0.27, 0.16) * s, color, Vector3(-15, 0, 22))
 
-static func _mi(parent: Node3D, mesh: Mesh, pos: Vector3, sc: Vector3, color: Color) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh   = mesh
-	mi.position = pos
-	mi.scale    = sc
-	mi.material_override = _mat(color)
-	parent.add_child(mi)
 
-static func _sph(parent: Node3D, pos: Vector3, sc: Vector3, color: Color) -> void:
-	_mi(parent, SphereMesh.new(), pos, sc, color)
+func _cap(pos: Vector3, size: Vector3, color: Color, rot := Vector3.ZERO) -> void:
+	_blob(pos, size, color, rot, CAP_ROUNDNESS, 1.0, CAP_TAPER)
 
-static func _cyl(parent: Node3D, pos: Vector3, sc: Vector3, color: Color) -> void:
-	_mi(parent, CylinderMesh.new(), pos, sc, color)
 
-static func _box(parent: Node3D, pos: Vector3, sc: Vector3, color: Color) -> void:
-	_mi(parent, BoxMesh.new(), pos, sc, color)
+## Spots on a cap, each [degrees around from the front, height (0 = rim, 90 = top), size].
+func _spots(cap_pos: Vector3, cap_size: Vector3, color: Color, spots: Array) -> void:
+	for spot: Array in spots:
+		var around := deg_to_rad(spot[0])
+		var y := float(spot[1]) / 90.0
+		var up := asin(pow(y, 1.0 / CAP_ROUNDNESS))
+		var width := _pow(cos(up), CAP_ROUNDNESS) * lerpf(1.0, CAP_TAPER, (y + 1.0) * 0.5)
+		var on_cap := Vector3(sin(around) * width, y, cos(around) * width) * cap_size * 0.5
+		mark(cap_pos + on_cap * 0.93, Vector3.ONE * float(spot[2]), color)
 
-static func _cone(parent: Node3D, pos: Vector3, sc: Vector3, color: Color) -> void:
-	var m := CylinderMesh.new()
-	m.top_radius = 0.0
-	_mi(parent, m, pos, sc, color)
+
+## Angry eyebrows.
+func _brows(x: float, y: float, z: float, width: float) -> void:
+	for side: float in [-1.0, 1.0]:
+		_cube_mark(Vector3(x * side, y, z), Vector3(width, width * 0.32, 0.05), INK, Vector3(0, 0, 24 * side))
+
+
+func _cube_mark(pos: Vector3, size: Vector3, color: Color, rot: Vector3) -> void:
+	_blob(pos, size, color, rot, 0.35, 0.4, 1.0, _marks)
