@@ -492,6 +492,70 @@ func test_shop_shows_discounted_price() -> void:
 	eq(_slot_buttons()[0].get_node("%Price").text, str(item.cost - 3), "price on the card")
 
 
+func test_every_unit_has_a_portrait() -> void:
+	for type: int in UNIT.values():
+		var path := UITheme.portrait_path(type)
+		ok(ResourceLoader.exists(path), "missing %s, run tools/render_portraits.tscn" % path)
+
+
+## Shows every unit type on the seven cards of the full shop, a few at a time.
+func _each_shop_card(check: Callable) -> void:
+	var shop := node("ShopManager")
+	shop.base_level = 5
+	shop.reroll(true)
+	var types: Array = UNIT.values()
+	for start in range(0, types.size(), 7):
+		for i in 7:
+			var type: int = types[(start + i) % types.size()]
+			var data: Dictionary = Unit.UNIT_DATA[type]
+			shop.shop_slots[i].merge({"unit_type": type, "name": data.name, "tags": data.tags, "cost": data.cost}, true)
+		GameEvents.shop_refreshed.emit(shop.shop_slots)
+		await frames(2)
+		for i in 7:
+			check.call(_slot_buttons()[i], shop.shop_slots[i])
+
+
+func test_shop_card_shows_the_portrait_of_its_unit() -> void:
+	await _each_shop_card(func(card: Button, item: Dictionary):
+		var picture: TextureRect = card.get_node_or_null("%Portrait")
+		ok(picture != null, "card has no portrait")
+		if picture:
+			eq(picture.texture.resource_path, UITheme.portrait_path(item.unit_type), item.name)
+			ok(minf(picture.size.x, picture.size.y) >= 56.0, "portrait is only %s" % picture.size))
+
+
+func test_shop_card_text_fits() -> void:
+	await _each_shop_card(func(card: Button, item: Dictionary):
+		var face := card.get_global_rect()
+		var parts: Array[Control] = [card.get_node("%Name"), card.get_node("%Tags"), card.get_node("%Price")]
+		for part in parts:
+			ok(face.encloses(part.get_global_rect()), "%s: %s sticks out of the card" % [item.name, part.name])
+			for other in parts:
+				ok(part == other or not part.get_global_rect().intersects(other.get_global_rect()), "%s: %s covers %s" % [item.name, part.name, other.name])
+		var label: Label = parts[0]
+		var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+		ok(width <= label.size.x, "%s needs %d px, the card has %d" % [item.name, width, label.size.x]))
+
+
+func test_shop_cards_use_the_height_of_the_panel() -> void:
+	node("ShopManager").reroll(true)
+	await frames(3)
+	var last: Control = _slot_buttons()[4]
+	ok(node("ShopUI").get_global_rect().end.y - last.get_global_rect().end.y < 8.0, "empty space below 5 cards")
+
+
+func test_unaffordable_card_is_darker() -> void:
+	var shop := node("ShopManager")
+	shop.reroll(true)
+	var picture: Control = _slot_buttons()[0].get_node_or_null("%Portrait")
+	ok(picture != null, "card has no portrait")
+	if picture:
+		GameEvents.gold_changed.emit(100)
+		eq(picture.modulate, Color.WHITE, "affordable")
+		GameEvents.gold_changed.emit(0)
+		ok(picture.modulate.v < 0.8, "too expensive, but still bright")
+
+
 func test_sell_button_is_on_screen() -> void:
 	var hud := node("HUD")
 	hud.show_unit_info(spawn_unit(UNIT.MOLE_SOLDIER), true) # longest stat text

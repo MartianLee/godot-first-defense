@@ -38,7 +38,7 @@ You need [Node.js](https://nodejs.org) 18+ and [Godot](https://godotengine.org/d
 **Claude Code**: open this folder and approve the `first-defense` server; [`.mcp.json`](.mcp.json) is already set up. To use it from any folder:
 
 ```bash
-claude mcp add --scope user first-defense -- node /path/to/godot-first-defense/mcp/server.mjs
+claude mcp add --env GODOT=/path/to/godot --scope user first-defense -- node /path/to/godot-first-defense/mcp/server.mjs
 ```
 
 **Other MCP clients**:
@@ -71,7 +71,7 @@ The AI has its own save file, so your records are not touched.
 
 ## Development
 
-Open `project.godot` with Godot 4.8 and press *Run*. Pushing to `main` deploys the web version to GitHub Pages.
+Open `project.godot` with Godot 4.8 and press *Run*. After changing a character in `UnitMeshBuilder.gd`, run `godot --path . res://tools/render_portraits.tscn` to redraw the shop pictures. Pushing to `main` deploys the web version to GitHub Pages.
 
 ```bash
 # Game logic, against the real main scene

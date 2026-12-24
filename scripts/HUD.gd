@@ -73,6 +73,7 @@ var unit_slot_label: Label = null
 
 # 상점 슬롯 버튼 (씬에 5개 + 기지 Lv4·5용 2개 추가 생성)
 const MAX_SHOP_SLOTS: int = 7
+const SHOP_NAME_HEIGHT := 22.0
 var _slot_buttons: Array[Button] = []
 
 # 맵 이름 / 스테이지 전환
@@ -417,25 +418,28 @@ func _on_shop_refreshed(slots: Array):
 			continue
 		var item: Dictionary = slots[i]
 		var accent: Color = UITheme.TAG_COLORS[item.tags[0]]
-		UITheme.style_card(btn, UITheme.BARK_LIGHT.lerp(accent, 0.12), accent.darkened(0.25))
+		UITheme.style_card(btn, UITheme.BARK_LIGHT.lerp(accent, 0.3), accent.darkened(0.15))
 		btn.disabled = item.is_sold
 		btn.get_node("Content").modulate.a = 0.3 if item.is_sold else 1.0
+		(btn.get_node("%Portrait") as TextureRect).texture = UITheme.portrait(item.unit_type)
 		(btn.get_node("%Name") as Label).text = item.name
-		var tag_row: HBoxContainer = btn.get_node("%Tags")
-		for c in tag_row.get_children():
-			c.queue_free()
+		var tag_box: VBoxContainer = btn.get_node("%Tags")
+		for c in tag_box.get_children():
+			c.free()
 		for tag in item.tags:
-			tag_row.add_child(UITheme.icon(UITheme.TAG_ICONS[tag], 20))
+			tag_box.add_child(UITheme.icon(UITheme.TAG_ICONS[tag], 18))
+		tag_box.reset_size()
 		(btn.get_node("%Price") as Label).text = "매진" if item.is_sold else str(shop_manager.get_unit_price(item))
 		btn.get_node("%Coin").visible = not item.is_sold
 	_refresh_shop_prices(shop_manager.current_gold)
 
-## 살 수 없는 가격은 붉게 표시
+## 살 수 없는 유닛은 그림을 어둡게, 가격을 붉게 표시
 func _refresh_shop_prices(gold: int) -> void:
 	for btn in _slot_buttons:
 		var price: Label = btn.get_node("%Price")
 		var affordable := price.text.to_int() <= gold
 		price.add_theme_color_override("font_color", UITheme.GOLD if affordable else Color("ff9d8f"))
+		btn.get_node("%Portrait").modulate = Color.WHITE if affordable else Color(0.55, 0.5, 0.5)
 
 func _on_synergy_updated(synergies: Dictionary):
 	var thresh := SkillTree.get_synergy_threshold()
@@ -791,43 +795,72 @@ func _build_shop_slots() -> void:
 		shop_slots_container.add_child(btn)
 		_slot_buttons.append(btn)
 	for btn in _slot_buttons:
-		btn.custom_minimum_size.y = 64 # 7칸이 모두 들어가는 높이
+		btn.custom_minimum_size.y = 64 # 7칸이 모두 들어가는 높이. 칸이 적으면 카드가 커진다
+		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_build_slot_content(btn)
 
 
-## 상점 카드: 위에 이름, 아래에 태그 아이콘과 가격
+## 상점 카드: 캐릭터 그림 위에 태그(왼쪽)와 가격(오른쪽), 아래 띠에 이름
 func _build_slot_content(btn: Button) -> void:
-	var box := VBoxContainer.new()
-	box.name = "Content"
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 10.0
-	box.offset_right = -10.0
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 1)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(box)
+	var content := Control.new()
+	content.name = "Content"
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 2)
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(content)
 
+	var portrait := TextureRect.new()
+	portrait.name = "Portrait"
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait.set_anchors_preset(Control.PRESET_FULL_RECT)
+	portrait.offset_top = 1.0
+	portrait.offset_bottom = -6.0 # 발은 이름 띠에 가려진다
+	content.add_child(portrait)
+
+	var strip := Panel.new()
+	var strip_style := UITheme.box(Color(UITheme.INK, 0.82), UITheme.INK, 0, 0)
+	strip_style.corner_radius_bottom_left = 8
+	strip_style.corner_radius_bottom_right = 8
+	strip.add_theme_stylebox_override("panel", strip_style)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	strip.offset_top = -SHOP_NAME_HEIGHT
+	content.add_child(strip)
 	var name_lbl := UITheme.label("", 15, UITheme.CREAM, 700)
 	name_lbl.name = "Name"
 	name_lbl.clip_text = true
-	box.add_child(name_lbl)
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	strip.add_child(name_lbl)
 
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(row)
-	var tag_row := HBoxContainer.new()
-	tag_row.name = "Tags"
-	tag_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(tag_row)
+	var tag_box := VBoxContainer.new()
+	tag_box.name = "Tags"
+	tag_box.position = Vector2(4, 3)
+	tag_box.add_theme_constant_override("separation", 1)
+	tag_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(tag_box)
+
+	var price_row := HBoxContainer.new()
+	price_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	price_row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	price_row.offset_right = -6.0
+	price_row.offset_top = 1.0
+	price_row.add_theme_constant_override("separation", 2)
+	price_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(price_row)
 	var coin := UITheme.icon("coin", 18)
 	coin.name = "Coin"
-	row.add_child(coin)
-	var price := UITheme.label("", 17, UITheme.GOLD, 800)
+	price_row.add_child(coin)
+	var price := UITheme.label("", 18, UITheme.GOLD, 800)
 	price.name = "Price"
-	row.add_child(price)
+	price.add_theme_color_override("font_outline_color", UITheme.INK)
+	price.add_theme_constant_override("outline_size", 6)
+	price_row.add_child(price)
 
-	for n: Node in [name_lbl, tag_row, coin, price]:
+	for n: Node in [portrait, name_lbl, tag_box, coin, price]:
 		n.owner = btn
 		n.unique_name_in_owner = true
 

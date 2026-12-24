@@ -148,6 +148,15 @@ static func texture(icon_name: String) -> Texture2D:
 	return load("res://assets/ui/icons/%s.svg" % icon_name)
 
 
+## Picture of a unit, made from its game model by tools/render_portraits.gd.
+static func portrait_path(unit_type: int) -> String:
+	return "res://assets/ui/portraits/%s.png" % (Unit.UnitType.find_key(unit_type) as String).to_lower()
+
+
+static func portrait(unit_type: int) -> Texture2D:
+	return load(portrait_path(unit_type))
+
+
 static func icon(icon_name: String, size: int) -> TextureRect:
 	var r := TextureRect.new()
 	r.texture = texture(icon_name)

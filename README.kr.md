@@ -38,7 +38,7 @@
 **Claude Code**: 이 폴더를 열고 `first-defense` 서버를 승인하면 됩니다. 설정은 [`.mcp.json`](.mcp.json)에 들어 있습니다. 다른 폴더에서도 쓰려면 다음 명령으로 등록합니다.
 
 ```bash
-claude mcp add --scope user first-defense -- node /path/to/godot-first-defense/mcp/server.mjs
+claude mcp add --env GODOT=/path/to/godot --scope user first-defense -- node /path/to/godot-first-defense/mcp/server.mjs
 ```
 
 **다른 MCP 클라이언트**:
@@ -71,7 +71,7 @@ AI는 세이브 파일을 따로 쓰므로 내 기록은 바뀌지 않습니다.
 
 ## 개발
 
-Godot 4.8로 `project.godot`을 열고 *실행*을 누릅니다. `main`에 푸시하면 웹 버전이 GitHub Pages에 배포됩니다.
+Godot 4.8로 `project.godot`을 열고 *실행*을 누릅니다. `UnitMeshBuilder.gd`에서 캐릭터를 고쳤다면 `godot --path . res://tools/render_portraits.tscn`으로 상점 그림을 다시 만듭니다. `main`에 푸시하면 웹 버전이 GitHub Pages에 배포됩니다.
 
 ```bash
 # 실제 메인 씬으로 게임 로직 검사
